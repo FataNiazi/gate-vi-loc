@@ -1,0 +1,12 @@
+# Tested on Python 3.10 (Ubuntu 22.04) with exactly these versions; see README.md.
+# GTSAM 4.2 is the newest stable wheel for Python 3.10 on PyPI. Its Python bindings
+# were compiled against NumPy 1.x and SEGFAULT with NumPy 2, so numpy must stay < 2,
+# which in turn needs opencv-python < 4.11.
+gtsam==4.2
+numpy==1.26.4
+scipy==1.15.3
+opencv-python==4.10.0.84
+pandas==2.3.3
+matplotlib==3.10.9
+pyyaml==6.0.4
+pytest==9.2.0

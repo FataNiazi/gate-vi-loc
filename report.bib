@@ -1,0 +1,283 @@
+% References for the CSC477 project report.
+% Entries for the drone-racing papers and the dataset were checked against the
+% publisher / DBLP records; DOIs are included so they can be verified in one click.
+
+% ---------------------------------------------------------------- drone racing
+
+@article{hanover2024survey,
+  author  = {Hanover, Drew and Loquercio, Antonio and Bauersfeld, Leonard and Romero, Angel and Penicka, Robert and Song, Yunlong and Cioffi, Giovanni and Kaufmann, Elia and Scaramuzza, Davide},
+  title   = {Autonomous Drone Racing: A Survey},
+  journal = {IEEE Transactions on Robotics},
+  volume  = {40},
+  pages   = {3044--3067},
+  year    = {2024},
+  doi     = {10.1109/TRO.2024.3400838}
+}
+
+@article{foehn2022alphapilot,
+  author  = {Foehn, Philipp and Brescianini, Dario and Kaufmann, Elia and Cieslewski, Titus and Gehrig, Mathias and Muglikar, Manasi and Scaramuzza, Davide},
+  title   = {{AlphaPilot}: Autonomous Drone Racing},
+  journal = {Autonomous Robots},
+  volume  = {46},
+  number  = {1},
+  pages   = {307--320},
+  year    = {2022},
+  doi     = {10.1007/s10514-021-10011-y}
+}
+
+@article{kaufmann2023swift,
+  author  = {Kaufmann, Elia and Bauersfeld, Leonard and Loquercio, Antonio and M{\"u}ller, Matthias and Koltun, Vladlen and Scaramuzza, Davide},
+  title   = {Champion-Level Drone Racing Using Deep Reinforcement Learning},
+  journal = {Nature},
+  volume  = {620},
+  number  = {7976},
+  pages   = {982--987},
+  year    = {2023},
+  doi     = {10.1038/s41586-023-06419-4}
+}
+
+@inproceedings{kaufmann2019beauty,
+  author    = {Kaufmann, Elia and Gehrig, Mathias and Foehn, Philipp and Ranftl, Ren{\'e} and Dosovitskiy, Alexey and Koltun, Vladlen and Scaramuzza, Davide},
+  title     = {Beauty and the Beast: Optimal Methods Meet Learning for Drone Racing},
+  booktitle = {IEEE International Conference on Robotics and Automation (ICRA)},
+  pages     = {690--696},
+  year      = {2019},
+  doi       = {10.1109/ICRA.2019.8793631}
+}
+
+@article{cioffi2023learned,
+  author  = {Cioffi, Giovanni and Bauersfeld, Leonard and Kaufmann, Elia and Scaramuzza, Davide},
+  title   = {Learned Inertial Odometry for Autonomous Drone Racing},
+  journal = {IEEE Robotics and Automation Letters},
+  volume  = {8},
+  number  = {5},
+  year    = {2023},
+  doi     = {10.1109/LRA.2023.3252342}
+}
+
+@article{bosello2024ratm,
+  author  = {Bosello, Michael and Aguiari, Davide and Keuter, Yvo and Pallotta, Enrico and Kiade, Sara and Caminati, Gyordan and Pinzarrone, Flavio and Halepota, Junaid and Panerati, Jacopo and Pau, Giovanni},
+  title   = {{Race Against the Machine}: A Fully-Annotated, Open-Design Dataset of Autonomous and Piloted High-Speed Flight},
+  journal = {IEEE Robotics and Automation Letters},
+  volume  = {9},
+  number  = {4},
+  year    = {2024},
+  doi     = {10.1109/LRA.2024.3371288}
+}
+
+% ---------------------------------------------------------------- visual-inertial estimation
+
+@article{forster2017preintegration,
+  author  = {Forster, Christian and Carlone, Luca and Dellaert, Frank and Scaramuzza, Davide},
+  title   = {On-Manifold Preintegration for Real-Time Visual-Inertial Odometry},
+  journal = {IEEE Transactions on Robotics},
+  volume  = {33},
+  number  = {1},
+  pages   = {1--21},
+  year    = {2017},
+  doi     = {10.1109/TRO.2016.2597321}
+}
+
+@inproceedings{mourikis2007msckf,
+  author    = {Mourikis, Anastasios I. and Roumeliotis, Stergios I.},
+  title     = {A Multi-State Constraint {Kalman} Filter for Vision-Aided Inertial Navigation},
+  booktitle = {IEEE International Conference on Robotics and Automation (ICRA)},
+  pages     = {3565--3572},
+  year      = {2007},
+  doi       = {10.1109/ROBOT.2007.364024}
+}
+
+@article{qin2018vins,
+  author  = {Qin, Tong and Li, Peiliang and Shen, Shaojie},
+  title   = {{VINS-Mono}: A Robust and Versatile Monocular Visual-Inertial State Estimator},
+  journal = {IEEE Transactions on Robotics},
+  volume  = {34},
+  number  = {4},
+  pages   = {1004--1020},
+  year    = {2018},
+  doi     = {10.1109/TRO.2018.2853729}
+}
+
+% ---------------------------------------------------------------- factor graphs
+
+@article{dellaert2017factor,
+  author  = {Dellaert, Frank and Kaess, Michael},
+  title   = {Factor Graphs for Robot Perception},
+  journal = {Foundations and Trends in Robotics},
+  volume  = {6},
+  number  = {1--2},
+  pages   = {1--139},
+  year    = {2017},
+  doi     = {10.1561/2300000043}
+}
+
+@article{kaess2012isam2,
+  author  = {Kaess, Michael and Johannsson, Hordur and Roberts, Richard and Ila, Viorela and Leonard, John J. and Dellaert, Frank},
+  title   = {{iSAM2}: Incremental Smoothing and Mapping Using the {Bayes} Tree},
+  journal = {The International Journal of Robotics Research},
+  volume  = {31},
+  number  = {2},
+  pages   = {216--235},
+  year    = {2012},
+  doi     = {10.1177/0278364911430419}
+}
+
+% ---------------------------------------------------------------- pose from points
+
+@article{lepetit2009epnp,
+  author  = {Lepetit, Vincent and Moreno-Noguer, Francesc and Fua, Pascal},
+  title   = {{EPnP}: An Accurate {$O(n)$} Solution to the {PnP} Problem},
+  journal = {International Journal of Computer Vision},
+  volume  = {81},
+  number  = {2},
+  pages   = {155--166},
+  year    = {2009},
+  doi     = {10.1007/s11263-008-0152-6}
+}
+
+@article{collins2014ippe,
+  author  = {Collins, Toby and Bartoli, Adrien},
+  title   = {Infinitesimal Plane-Based Pose Estimation},
+  journal = {International Journal of Computer Vision},
+  volume  = {109},
+  number  = {3},
+  pages   = {252--286},
+  year    = {2014},
+  doi     = {10.1007/s11263-014-0725-5}
+}
+
+% ---------------------------------------------------------------- related work
+
+@article{leutenegger2015okvis,
+  author  = {Leutenegger, Stefan and Lynen, Simon and Bosse, Michael and Siegwart, Roland and Furgale, Paul},
+  title   = {Keyframe-Based Visual-Inertial Odometry Using Nonlinear Optimization},
+  journal = {The International Journal of Robotics Research},
+  volume  = {34},
+  number  = {3},
+  pages   = {314--334},
+  year    = {2015}
+}
+
+@article{campos2021orbslam3,
+  author  = {Campos, Carlos and Elvira, Richard and G{\'o}mez Rodr{\'i}guez, Juan J. and Montiel, Jos{\'e} M. M. and Tard{\'o}s, Juan D.},
+  title   = {{ORB-SLAM3}: An Accurate Open-Source Library for Visual, Visual-Inertial, and Multimap {SLAM}},
+  journal = {IEEE Transactions on Robotics},
+  volume  = {37},
+  number  = {6},
+  pages   = {1874--1890},
+  year    = {2021}
+}
+
+@article{lupton2012preintegration,
+  author  = {Lupton, Todd and Sukkarieh, Salah},
+  title   = {Visual-Inertial-Aided Navigation for High-Dynamic Motion in Built Environments Without Initial Conditions},
+  journal = {IEEE Transactions on Robotics},
+  volume  = {28},
+  number  = {1},
+  pages   = {61--76},
+  year    = {2012}
+}
+
+@inproceedings{delmerico2018benchmark,
+  author    = {Delmerico, Jeffrey and Scaramuzza, Davide},
+  title     = {A Benchmark Comparison of Monocular Visual-Inertial Odometry Algorithms for Flying Robots},
+  booktitle = {IEEE International Conference on Robotics and Automation (ICRA)},
+  pages     = {2502--2509},
+  year      = {2018},
+  doi       = {10.1109/ICRA.2018.8460664}
+}
+
+@article{jung2018perception,
+  author  = {Jung, Sunggoo and Hwang, Sunyou and Shin, Heemin and Shim, David Hyunchul},
+  title   = {Perception, Guidance, and Navigation for Indoor Autonomous Drone Racing Using Deep Learning},
+  journal = {IEEE Robotics and Automation Letters},
+  volume  = {3},
+  number  = {3},
+  pages   = {2539--2544},
+  year    = {2018}
+}
+
+@article{li2020visual,
+  author  = {Li, Shuo and van der Horst, Erik and Duernay, Philipp and De Wagter, Christophe and de Croon, Guido C. H. E.},
+  title   = {Visual Model-Predictive Localization for Computationally Efficient Autonomous Racing of a 72-g Drone},
+  journal = {Journal of Field Robotics},
+  volume  = {37},
+  number  = {4},
+  pages   = {667--692},
+  year    = {2020},
+  doi     = {10.1002/rob.21956}
+}
+
+@misc{bahnam2026monorace,
+  author       = {Bahnam, Stavrow A. and Ferede, Robin and Blaha, Till M. and Lang, Anton E. and others},
+  title        = {{MonoRace}: Winning Champion-Level Drone Racing with Robust Monocular {AI}},
+  howpublished = {arXiv preprint arXiv:2601.15222},
+  year         = {2026}
+}
+
+@article{burri2016euroc,
+  author  = {Burri, Michael and Nikolic, Janosch and Gohl, Pascal and Schneider, Thomas and Rehder, Joern and Omari, Sammy and Achtelik, Markus W. and Siegwart, Roland},
+  title   = {The {EuRoC} Micro Aerial Vehicle Datasets},
+  journal = {The International Journal of Robotics Research},
+  volume  = {35},
+  number  = {10},
+  pages   = {1157--1163},
+  year    = {2016}
+}
+
+@inproceedings{delmerico2019uzhfpv,
+  author    = {Delmerico, Jeffrey and Cieslewski, Titus and Rebecq, Henri and Faessler, Matthias and Scaramuzza, Davide},
+  title     = {Are We Ready for Autonomous Drone Racing? {The UZH-FPV} Drone Racing Dataset},
+  booktitle = {IEEE International Conference on Robotics and Automation (ICRA)},
+  pages     = {6713--6719},
+  year      = {2019},
+  doi       = {10.1109/ICRA.2019.8793887}
+}
+
+@article{antonini2020blackbird,
+  author  = {Antonini, Amado and Guerra, Winter and Murali, Varun and Sayre-McCord, Thomas and Karaman, Sertac},
+  title   = {The {Blackbird} {UAV} Dataset},
+  journal = {The International Journal of Robotics Research},
+  volume  = {39},
+  number  = {10--11},
+  pages   = {1346--1364},
+  year    = {2020},
+  doi     = {10.1177/0278364920908331}
+}
+
+% ---------------------------------------------------------------- optimization
+
+@incollection{more1978levenberg,
+  author    = {Mor{\'e}, Jorge J.},
+  title     = {The {Levenberg-Marquardt} Algorithm: Implementation and Theory},
+  booktitle = {Numerical Analysis},
+  editor    = {Watson, G. A.},
+  series    = {Lecture Notes in Mathematics},
+  volume    = {630},
+  pages     = {105--116},
+  publisher = {Springer},
+  year      = {1978},
+  doi       = {10.1007/BFb0067700}
+}
+
+@article{kuhn1955hungarian,
+  author  = {Kuhn, Harold W.},
+  title   = {The {Hungarian} Method for the Assignment Problem},
+  journal = {Naval Research Logistics Quarterly},
+  volume  = {2},
+  number  = {1--2},
+  pages   = {83--97},
+  year    = {1955},
+  doi     = {10.1002/nav.3800020109}
+}
+
+@article{munkres1957algorithms,
+  author  = {Munkres, James},
+  title   = {Algorithms for the Assignment and Transportation Problems},
+  journal = {Journal of the Society for Industrial and Applied Mathematics},
+  volume  = {5},
+  number  = {1},
+  pages   = {32--38},
+  year    = {1957},
+  doi     = {10.1137/0105003}
+}

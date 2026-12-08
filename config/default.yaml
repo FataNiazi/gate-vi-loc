@@ -1,0 +1,114 @@
+# Gate-VIO configuration. Every tunable number lives here (ONBOARDING.md §8).
+# Relative paths are resolved against the repository root; ~ is expanded.
+
+# --- Paths -------------------------------------------------------------------
+# data_root must contain <group>/flight-*/ folders (e.g. autonomous/flight-01a-ellipse).
+data_root: drone-racing-dataset/data
+# calibration_root must contain calib_*.json and drone_to_camera.json.
+calibration_root: drone-racing-dataset/camera_calibration
+results_dir: results
+
+# --- Dataset loading (read by src/data.py) ------------------------------------
+dataset:
+  gt_velocity_window: 0.04      # s, Savitzky-Golay window for mocap velocity
+  mocap_time_offset: auto       # "auto" (gyro vs mocap body rates) or seconds
+  camera_time_offset: 0.0       # s added to camera timestamps
+  camera_tilt_deg: null         # null: per-flight metadata; a number overrides it
+
+# --- Camera ------------------------------------------------------------------
+camera:
+  valid_radius_margin: 0.95     # fraction of the distortion model's turn-over radius treated as valid
+
+extrinsics:
+  # Refined camera mounts written by scripts/sanity_check.py --refine.
+  # mode: group (shared by flights with the same calibration file + tilt),
+  #       flight (one file per flight), or none (dataset mount).
+  mode: group
+  dir: extrinsics               # relative to results_dir
+
+# --- Estimator ---------------------------------------------------------------
+keyframe_hz: 30
+time_window: null               # [t_start, t_end] in s to process part of a flight; null = all
+
+imu:
+  gravity: 9.81
+  accel_noise_density: 0.1      # m/s^2/sqrt(Hz)  (datasheet ~0.004; inflated for vibration)
+  gyro_noise_density: 0.01      # rad/s/sqrt(Hz)
+  accel_bias_rw: 1.0e-3         # m/s^3/sqrt(Hz)
+  gyro_bias_rw: 1.0e-4          # rad/s^2/sqrt(Hz)
+  integration_cov: 1.0e-8
+  bias_acc_omega_init: 1.0e-8   # GTSAM 4.2 only (see graph.imu_params); ignored by 4.3
+  init_bias: static             # static: estimate while stationary within static_window of t0; zero
+  static_window: 1.0            # s, searched before and after the first keyframe
+  static_speed_max: 0.1         # m/s
+
+vision:
+  pixel_sigma: 2.0              # px
+  huber_k: 1.345                # in units of sigma; null or 0 disables the robust loss
+  min_corners_per_gate: 1
+
+association:
+  mode: predicted               # predicted (IMU prediction) | gt (oracle)
+  max_px: 60.0                  # max mean corner distance for a match
+  max_px_growth_per_s: 200.0    # widen the gate by this many px per second without observations
+  max_px_cap: 400.0             # never wider than this
+  min_corners: 2                # corners needed to score a detection-gate pair
+
+priors:                          # on X(0), V(0), B(0)
+  pose_sigma: [0.01, 0.01, 0.01, 0.05, 0.05, 0.05]   # rot (rad) then trans (m), GTSAM order
+  vel_sigma: 0.1
+  acc_bias_sigma: 0.5
+  gyro_bias_sigma: 0.05
+
+isam2:
+  # Per variable type (a single number also works). Lower values converge iSAM2 closer
+  # to the batch optimum but cost more time. Report gate_vio_batch as the converged
+  # smoother and the iSAM2 online estimate for causal accuracy/runtime.
+  # bias 1e+9 = never relinearize the IMU biases. With bias 1e-3 the per-keyframe
+  # biases all drift past the threshold together, so every relinearization check
+  # re-solves almost the whole trajectory and the cost grows with flight length.
+  # Measured (bias 1e-3 -> 1e+9, same ATE to 0.1 cm online/smoothed/batch):
+  # iSAM2 on flight-02a 34.8 s -> 9.1 s; on the first 20 s of flight-02p 33 s -> 1.9 s.
+  # A piloted flight (~94 s, ~2800 keyframes) in `run_experiments.py --exp main` took
+  # ~1-1.5 h and is now ~25 min, most of it batch LM, which still relinearizes
+  # everything, biases included.
+  relinearize_threshold:
+    pose: 0.1
+    velocity: 0.1
+    bias: 1.0e+9
+  relinearize_skip: 10          # check for relinearization every N updates (GTSAM default);
+                                # 1 is ~5x slower with the same accuracy on the synthetic test
+
+batch:
+  enabled: true
+  max_iterations: 50
+
+covariance:
+  online: false                 # store causal position covariance (needed for NEES; slower)
+
+pnp:
+  association: gt               # gt (favours the baseline) | previous (own last pose)
+  max_rmse_px: 10.0
+
+# --- Flights -----------------------------------------------------------------
+flights:
+  tune:                         # flights used only for tuning (camera-mount refinement, noise parameters)
+    - flight-01a-ellipse        # calib_ap-ellipse-lemniscate_tilt50
+    - flight-07a-lemniscate     # calib_ap-ellipse-lemniscate_tilt40
+    - flight-01p-ellipse        # calib_ap-ellipse-lemniscate_tilt30
+    - flight-07p-lemniscate     # calib_ap-ellipse-lemniscate_tilt30
+    - flight-13a-trackRATM      # calib_a-trackRATM_tilt50
+    - flight-13p-trackRATM      # calib_p-trackRATM_tilt50
+  test: []                      # flights reported in the paper; empty = all flights not in tune
+
+# --- Experiments -------------------------------------------------------------
+experiments:
+  main_methods: [imu_only, pnp, gate_vio, gate_vio_oracle]
+  sweep_methods: [gate_vio]
+  seeds: [0, 1, 2, 3, 4]
+  pixel_noise_levels: [0, 1, 2, 5, 10]
+  outlier_rates: [0.0, 0.05, 0.1, 0.2]
+  dropout_seconds: [0.0, 0.25, 0.5, 1.0, 2.0]
+  dropout_period: 4.0
+  rpe_intervals: [0.5, 1.0]
+  gap_bins: [0.0, 0.05, 0.25, 0.5, 1.0, 2.0, 1.0e+9]

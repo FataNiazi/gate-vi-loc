@@ -1,0 +1,131 @@
+% Gate-VIO overview figure.
+% Standalone: compile with `pdflatex overview.tex` and include the PDF with
+%   \includegraphics[width=\linewidth]{figures/overview.pdf}
+% or copy the tikzpicture into the report (needs the packages, libraries and colours below).
+\documentclass[tikz,border=4pt]{standalone}
+\usepackage{amsmath,amssymb}
+\usetikzlibrary{arrows.meta,positioning,backgrounds,calc,shapes.geometric}
+
+% Colour-blind-safe palette (Okabe-Ito), matching src/plotting.py
+\definecolor{imu}{HTML}{0072B2}
+\definecolor{vis}{HTML}{E69F00}
+\definecolor{gate}{HTML}{D55E00}
+\definecolor{ok}{HTML}{009E73}
+\definecolor{prior}{HTML}{7F7F7F}
+\definecolor{panel}{HTML}{F2F2F2}
+
+\begin{document}
+\begin{tikzpicture}[
+  font=\sffamily\footnotesize,
+  >={Stealth[length=2.2mm]},
+  box/.style={draw, rounded corners=2pt, align=center, text width=#1, inner sep=3pt,
+              minimum height=9mm, fill=white, line width=0.7pt},
+  box/.default=29mm,
+  var/.style={circle, draw, line width=0.7pt, minimum size=8.5mm, inner sep=0pt, fill=white},
+  fac/.style={rectangle, fill=#1, minimum size=2.6mm, inner sep=0pt},
+  lmk/.style={regular polygon, regular polygon sides=3, fill=gate, minimum size=3.2mm, inner sep=0pt},
+  edge/.style={line width=0.6pt},
+  flow/.style={->, line width=0.8pt},
+  lbl/.style={font=\sffamily\scriptsize},
+  head/.style={font=\sffamily\small\bfseries},
+]
+
+% ================================================================= column x positions
+\def\xin{0}      % inputs
+\def\xfe{3.8}    % front end
+\def\xest{15.2}  % estimates
+
+% ================================================================= inputs
+\node[head] at (\xin, 1.05) {Inputs};
+\node[box, draw=vis]   (lab) at (\xin, 0.2)   {\textbf{Gate-corner labels}\\ camera, 120\,Hz\\ \scriptsize TL, TR, BR, BL; no gate ID};
+\node[box, draw=gate]  (map) at (\xin, -1.15) {\textbf{Gate map} (mocap)\\ 3D inner corners $\mathbf p_w$};
+\node[box, draw=prior] (cal) at (\xin, -2.35) {\textbf{Camera calibration}\\ $\mathbf K$, distortion, ${}^c_b\mathbf T$};
+\node[box, draw=imu]   (imu) at (\xin, -3.6)  {\textbf{IMU}, 500\,Hz\\ $\tilde{\mathbf f}_b,\ \tilde{\boldsymbol\omega}_b$};
+
+% ================================================================= front end
+\node[head] at (\xfe, 1.05) {Front end};
+\node[box=32mm, draw=vis] (assoc) at (\xfe, -0.35)
+  {\textbf{Data association}\\ project gates from predicted pose, visible side, Hungarian match};
+\node[box=32mm, draw=imu] (preint) at (\xfe, -3.6)
+  {\textbf{IMU preintegration}\\ between keyframes, 30\,Hz};
+
+% Inset: one camera image, labelled (green) vs. projected (red) corners
+\begin{scope}[shift={(\xfe-1.62,-2.78)}, xscale=0.78, yscale=0.95]
+  \draw[fill=panel, line width=0.5pt] (0,0) rectangle (2.9,1.45);
+  \node[anchor=north west, font=\sffamily\tiny, text=black!65] at (0,1.45) {camera image};
+  \coordinate (tl) at (0.55,1.08); \coordinate (tr) at (1.75,0.98);
+  \coordinate (br) at (1.72,0.24); \coordinate (bl) at (0.60,0.16);
+  \draw[gate, line width=1.6pt] (tl)--(tr)--(br)--(bl)--cycle;
+  \foreach \c/\dx/\dy in {tl/0.05/-0.03, tr/-0.04/0.04, br/0.05/0.03, bl/-0.03/-0.04}{
+    \draw[ok, line width=0.7pt] (\c) circle (0.075);
+    \fill[red] ($(\c)+(\dx,\dy)$) circle (0.032);
+  }
+  \node[font=\sffamily\tiny, anchor=west, align=left] at (1.85,0.62)
+       {\textcolor{ok}{$\circ$} label $\mathbf z$\\[1pt] \textcolor{red}{$\bullet$} projection};
+\end{scope}
+
+% ================================================================= factor graph
+\node[head] at (9.55, 1.05) {Factor graph (GTSAM)};
+\begin{scope}[on background layer]
+  \fill[panel, rounded corners=4pt] (6.4,0.7) rectangle (12.7,-4.75);
+\end{scope}
+
+\def\yx{-2.25}   % state row
+\def\yc{-1.05}   % corner-factor row
+\def\yl{-0.05}   % gate-corner row
+\foreach \k/\x in {0/7.85, 1/9.4, 2/10.85, 3/12.1}{
+  \node[var] (x\k) at (\x,\yx) {$\mathbf x_{\k}$};
+}
+\node[fac=prior] (pri) at (7.85,-3.15) {};
+\draw[edge] (pri) -- (x0);
+\foreach \a/\b in {0/1, 1/2, 2/3}{
+  \node[fac=imu] (if\a) at ($(x\a)!0.5!(x\b)$) {};
+  \draw[edge] (x\a) -- (if\a) -- (x\b);
+}
+% corner factors; x_2 sees no gate
+\foreach \k/\x in {0/7.85, 1/9.4, 3/12.1}{
+  \foreach \i/\dx in {1/-0.36, 2/0, 3/0.36}{
+    \node[lmk] (l\k\i) at (\x+\dx*1.2, \yl) {};
+    \node[fac=vis] (c\k\i) at (\x+\dx, \yc) {};
+    \draw[edge, gate!70, densely dotted] (l\k\i) -- (c\k\i);
+    \draw[edge] (c\k\i) -- (x\k);
+  }
+}
+\node[lbl, text=black!60, align=center] at (10.85,-0.65) {no gate\\ in view:\\ IMU only};
+\node[lbl] at (10.1,-3.15) {$\mathbf x_k = ({}^w_b\mathbf T_k,\ \mathbf v_k,\ \mathbf b_k)$};
+
+% legend (inside the panel, bottom)
+\begin{scope}[shift={(6.75,-3.85)}, lbl]
+  \node[var, minimum size=3.6mm] at (0,0) {};      \node[anchor=west] at (0.2,0) {state};
+  \node[fac=imu]   at (1.45,0) {};                 \node[anchor=west] at (1.58,0) {IMU factor};
+  \node[fac=vis]   at (3.35,0) {};                 \node[anchor=west] at (3.48,0) {corner factor (Huber)};
+  \node[fac=prior] at (0,-0.45) {};                \node[anchor=west] at (0.2,-0.45) {prior};
+  \node[lmk]       at (1.45,-0.45) {};             \node[anchor=west] at (1.58,-0.45) {known gate corner $\mathbf p_w$ (fixed)};
+\end{scope}
+
+% ================================================================= solvers and outputs
+\node[head] at (\xest, 1.05) {Estimates};
+\node[box=30mm, draw=black] (isam) at (\xest, -0.25) {\textbf{iSAM2}, incremental\\ $\rightarrow$ online estimate};
+\node[box=30mm, draw=black] (lm)   at (\xest, -1.95) {\textbf{Batch LM}, full graph\\ $\rightarrow$ smoothed estimate};
+\node[box=30mm, draw=ok, line width=0.9pt] (eval) at (\xest, -3.6)
+  {\textbf{Evaluation} vs.\ mocap\\ ATE, RPE, gap error\\ \scriptsize baselines: IMU-only, PnP};
+
+% ================================================================= arrows
+% inputs -> front end
+\draw[flow, vis]   (lab.east) -- ($(assoc.west)+(0,0.45)$);
+\draw[flow, gate]  (map.east) -- ++(0.28,0) |- ($(assoc.west)+(0,0.0)$);
+\draw[flow, prior] (cal.east) -- ++(0.45,0) |- ($(assoc.west)+(0,-0.42)$);
+\draw[flow, imu]   (imu) -- (preint);
+% prediction for association
+\draw[flow, imu] ($(preint.north)+(1.05,0)$) -- node[lbl, right, align=left] {predicted\\ pose} ($(assoc.south)+(1.05,0)$);
+% front end -> graph
+\draw[flow, vis] (assoc.east) -- ++(0.35,0) |- (6.4,\yc) node[lbl, anchor=south west, align=left, inner sep=1.5pt, text=vis!80!black] {corner\\ factors};
+\draw[flow, imu] (preint.east) -- ++(0.35,0) |- (6.4,\yx) node[lbl, anchor=north west, align=left, inner sep=1.5pt, text=imu] {IMU\\ factors};
+% graph -> solvers -> evaluation
+\draw[flow] (12.7,-1.1) -- (isam.west);
+\draw[flow] (12.7,-1.1) -- (lm.west);
+\draw[flow, ok] (isam.east) -- ++(0.25,0) |- ($(eval.east)+(0,0.2)$);
+\draw[flow, ok] (lm.south) -- (eval.north);
+
+\end{tikzpicture}
+\end{document}

@@ -1,0 +1,430 @@
+\documentclass{article}
+
+\usepackage{graphicx}
+\usepackage{amsmath}
+\usepackage{amssymb}
+ \usepackage{booktabs}
+\DeclareMathOperator*{\argmin}{arg\,min}
+
+% \usepackage{corl_2026} % Use this for the initial submission.
+\usepackage[final]{corl_2026} % Uncomment for the camera-ready ``final'' version.
+% \usepackage[preprint]{corl_2026} % Uncomment for pre-prints (e.g., arxiv); This is like ``final'', but will remove the CORL footnote.
+
+% Ensure the notice starts in horizontal mode before its italic correction.
+\makeatletter
+\let\corl@originalnoticestring\@noticestring
+\renewcommand{\@noticestring}{\leavevmode\corl@originalnoticestring}
+\makeatother
+
+\title{Gate-Based Visual-Inertial Localization for Drone Racing with Factor Graphs}
+
+% The \author macro works with any number of authors. There are two
+% commands used to separate the names and addresses of multiple
+% authors: \And and \AND.
+%
+% Using \And between authors leaves it to LaTeX to determine where to
+% break the lines. Using \AND forces a line break at that point. So,
+% if LaTeX puts 3 of 4 authors names on the first line, and the last
+% on the second line, try using \AND instead of \And before the third
+% author name.
+
+% NOTE: authors will be visible only in the camera-ready and preprint versions (i.e., when using the option 'final' or 'preprint'). 
+% 	For the initial submission the authors will be anonymized.
+
+\author{
+  Fata Asgharzadniazi\\
+  Department of Mathematical \& Computational Sciences\\
+  University of Toronto \\
+  Canada\\
+  \texttt{f.asgharzadniazi@mail.utoronto.ca} \\
+  %% examples of more authors
+  %% \And
+  %% Coauthor \\
+  %% Affiliation \\
+  %% Address \\
+  %% \texttt{email} \\
+  %% \AND
+  %% Coauthor \\
+  %% Affiliation \\
+  %% Address \\
+  %% \texttt{email} \\
+  %% \And
+  %% Coauthor \\
+  %% Affiliation \\
+  %% Address \\
+  %% \texttt{email} \\
+  %% \And
+  %% Coauthor \\
+  %% Affiliation \\
+  %% Address \\
+  %% \texttt{email} \\
+}
+
+
+\begin{document}
+\maketitle
+
+%===============================================================================
+
+\begin{abstract}
+    Drone racing serves as a benchmark for state estimation during agile, high-speed flight, where inertial sensors alone are unreliable due to drift over time and visual cues are not consistently available in every frame. We combine both sensor modalities in a factor graph that fuses inertial measurement unit (IMU) preintegration with reprojection factors on the labelled corners of racing gates with known positions, solved online with iSAM2 and offline with batch smoothing. Across 30 flights from the Race Against the Machine dataset, the smoothed estimate achieves a position error of approximately 13~cm, nearly three times lower than that of a per-frame perspective-n-point baseline evaluated on identical frames. In contrast, an IMU-only estimate drifts by hundreds of metres. During the racing segment, piloted flights, which are longer and less repeatable than autonomous ones, achieve comparable accuracy (12.8 vs.\ 13.3~cm); larger errors occur only after the last gate, when no gate remains in view.
+\end{abstract}
+
+% Two or three meaningful keywords should be added here
+\keywords{Mobile Robotics, Visual-Inertial Localization, Factor Graphs} 
+
+%===============================================================================
+
+\section{Introduction}
+
+    Unmanned aerial vehicles are used in diverse applications, including surveillance, monitoring, and rescue operations~\citep{hanover2024survey}, all of which require fast and accurate state estimation. Drone racing serves as a benchmark for state estimation during agile, high-speed flight in GPS-denied environments~\citep{bosello2024ratm}, and \citet{hanover2024survey} describe it as a proxy for developing algorithms for high-speed navigation.
+
+	One approach is to use an inertial measurement unit (IMU) to track the drone's motion, but IMU-based estimates drift over time~\citep{cioffi2023learned}. Another approach is to use visual landmarks with known geometry, such as the racing gates themselves~\citep{kaufmann2019beauty,foehn2022alphapilot}. However, the gates are not visible all the time, a single frame could provide a noisy estimate, and a perspective-n-point (PnP) solver needs at least 4 known points~\citep{lepetit2009epnp,collins2014ippe}. Visual-inertial localization addresses these challenges by using the IMU to compensate for the lack of visual information and visual data to correct for the IMU drift~\citep{mourikis2007msckf,qin2018vins,forster2017preintegration}, the principle behind state-of-the-art racing systems~\citep{foehn2022alphapilot,kaufmann2023swift}.
+
+	Given IMU measurements, labelled gate corners in the onboard camera, and a known gate map, this project estimates the drone's pose, velocity and IMU biases over a flight. The contributions are:
+	\begin{itemize}
+		\item A factor-graph~\citep{dellaert2017factor} implementation of gate-based visual-inertial localization, combining IMU preintegration~\citep{forster2017preintegration} with reprojection factors on raw gate corners.
+		\item An evaluation on the Race Against the Machine (RATM) dataset~\citep{bosello2024ratm} against IMU-only and per-frame PnP baselines, across trajectory shapes and piloted vs.\ autonomous flights, including robustness to corner noise.
+		\item A comparison of online (iSAM2~\citep{kaess2012isam2}) and batch smoothing.
+	\end{itemize}
+
+%===============================================================================
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{figures/overview.pdf}
+  \caption{\textbf{Method overview.} Labelled gate corners are matched to a known
+  gate map using the IMU-predicted pose. Each matched corner becomes a robust
+  reprojection factor on the keyframe state
+  $\mathbf x_k = ({}^w_b\mathbf T_k, \mathbf v_k, \mathbf b_k)$, and IMU preintegration
+  factors link consecutive keyframes. While no gate is visible (e.g.\ $\mathbf x_2$),
+  only the IMU constrains the state. The graph is solved online with iSAM2 and
+  re-solved in batch with Levenberg--Marquardt; both are evaluated against motion
+  capture.}
+  \label{fig:overview}
+\end{figure}
+
+%===============================================================================
+
+\section{Related Work}
+\label{sec:related}
+
+ \paragraph{Visual-inertial estimation.} Visual-inertial methods are commonly divided into filtering-based and optimization-based approaches. Filtering-based methods, such as the multi-state constraint Kalman filter, update the state recursively as measurements arrive~\citep{mourikis2007msckf}.
+ Optimization-based methods instead jointly optimize a window of past states, which allows earlier estimates to be relinearized~\citep{leutenegger2015okvis,qin2018vins,campos2021orbslam3}.
+ IMU preintegration made this practical by summarizing the inertial measurements between two keyframes into a single factor~\citep{lupton2012preintegration,forster2017preintegration}. Factor-graph libraries such as GTSAM solve these problems incrementally with iSAM2~\citep{dellaert2017factor,kaess2012isam2}.
+ However, these methods track generic image features and build a map, and their accuracy degrades during fast, aggressive flight~\citep{delmerico2018benchmark}.
+ In contrast, this project uses a small set of known landmarks, the racing gates, so no map building or feature tracking is needed.
+
+ \paragraph{State estimation for drone racing.} Early autonomous racing systems detected only the next gate and estimated its relative pose~\citep{jung2018perception,kaufmann2019beauty,li2020visual}.
+ AlphaPilot instead used every visible gate, combining multiple simultaneous detections in a nonlinear filter to compensate for drift~\citep{foehn2022alphapilot}.
+ Swift, which beat human world champions, maps gate detections to 3D and fuses them with visual-inertial odometry in a Kalman filter~\citep{kaufmann2023swift}.
+ More recent systems follow the same structure, fusing gate detections with a filter-based estimator~\citep{bahnam2026monorace}.
+ A different approach is learned inertial odometry, which combines an IMU-driven filter with a network that has access to the control commands~\citep{cioffi2023learned}.
+ These systems run onboard at racing speeds. This project instead studies, offline, how fusing the raw pixel coordinates of each gate corner in a smoothing framework compares to these filter-based designs.
+
+ \paragraph{Datasets.} Several visual-inertial datasets exist for aerial robots, including EuRoC~\citep{burri2016euroc}, UZH-FPV~\citep{delmerico2019uzhfpv} and Blackbird~\citep{antonini2020blackbird}, which provide motion-capture ground truth for indoor and aggressive flight.
+ This project uses the Race Against the Machine dataset~\citep{bosello2024ratm}, which additionally provides labelled gate corners, motion-capture gate poses, and both autonomous and piloted flights at more than 20~m/s.
+
+%===============================================================================
+
+\section{Methodology}
+\subsection{Problem Overview and Objective}
+\label{sec:objective}
+Given a sequence of IMU measurements $\mathcal I = \{(\tilde{\boldsymbol\omega}_j, \tilde{\mathbf a}_j)\}$, labelled gate corners $\mathbf z_k = \{\mathbf z_{k,i} = (u_{k,i}, v_{k,i})\}$ and a known gate map $\mathcal M = \{{}^w\mathbf p_m\}$, the goal is to estimate the drone's pose ${}_b^w \mathbf{T}_{k} \in SE(3)$, velocity $\mathbf v_k \in \mathbb R^3$ and IMU biases $\mathbf b_k = (\mathbf b^\omega_k, \mathbf b^a_k) \in \mathbb R^6$ over time. The state at keyframe $k$ is
+\begin{equation}
+	\mathbf x_k = ({}_b^w \mathbf T_{k}, \mathbf v_k, \mathbf b_k).
+\end{equation}
+Note that while we use the subscript $k$ to denote a keyframe, the IMU measurements, indexed by $j$, are available at a higher frequency (500\,Hz) than the keyframes (30\,Hz); $\mathcal I_{k-1,k}$ denotes the IMU measurements between keyframes $k-1$ and $k$. Keyframes are a subset of the camera frames, and $\mathbf z_k$ contains the gate corners labelled in the image of keyframe $k$.
+
+We formulate our objective as a maximum a posteriori (MAP) estimation problem. Under Gaussian noise, the MAP estimate of all states $\mathcal X = \{\mathbf x_0, \dots, \mathbf x_K\}$ minimizes a sum of squared, covariance-weighted residuals from three types of factors: a prior on the initial state, IMU factors between consecutive keyframes, and reprojection factors, which measure the error between the observed keypoint pixels and the corresponding projected 3D points from the drone's estimated pose, as follows:
+\begin{equation}
+	\begin{split}
+	\mathcal{X}^* = \argmin_{\mathcal{X}} \; & \|\mathbf r_0(\mathbf x_0)\|^2_{\Sigma_0}
+	+ \sum_{k=1}^{K} \|\mathbf r_{\mathcal I}(\mathbf x_{k-1}, \mathbf x_k; \mathcal I_{k-1,k})\|^2_{\Sigma_{k-1,k}} \\
+	& + \sum_{k=0}^{K} \sum_{i=1}^{N_k} \rho\left( \|\mathbf r_{k,i}\|^2_{\sigma^2 \mathbf I} \right),
+	\end{split}
+	\label{eq:objective}
+\end{equation}
+where the inner summation iterates over all $N_k$ observed gate corners at keyframe $k$, while the outer summations iterate over the keyframes. $\|\mathbf r\|^2_{\Sigma} = \mathbf r^\top \Sigma^{-1} \mathbf r$ is the squared Mahalanobis norm, $\mathbf r_0$ is the prior on the initial state, $\mathbf r_{\mathcal I}$ is the IMU preintegration residual, $\mathbf r_{k,i}$ is the reprojection residual (Section~\ref{sec:reprojection}), $\sigma$ is the pixel noise of a labelled corner, and $\rho(\cdot)$ is the Huber loss, which limits the influence of mislabelled corners.
+
+\subsection{Factor Graphs on Manifolds}
+
+The MAP problem in Eq.~\eqref{eq:objective} is a nonlinear least-squares problem, since the residuals are nonlinear functions of the drone states and the poses lie on $SE(3)$ rather than in a vector space. We represent the objective as a factor graph~\citep{dellaert2017factor}. Factor graphs are bipartite graphs with variable nodes and factor nodes, where each factor encodes a probabilistic constraint involving one or more variables; this structure makes the problem sparse and efficient to solve. The variables are the drone states $\mathbf x_k$ at each keyframe, and the factors are the prior, IMU preintegration, and reprojection constraints. The factor graph is shown in Figure~\ref{fig:overview}.
+
+Since the problem is nonlinear, we linearize the factors around the current estimate and solve iteratively for a correction. We optimize on $SE(3)$ with a retraction ${}^w_b\mathbf T \leftarrow {}^w_b\mathbf T\,\mathrm{Exp}(\boldsymbol\xi)$, where $\boldsymbol\xi \in \mathbb R^6$ is a perturbation in the tangent space and $\mathrm{Exp}(\cdot)$ is the exponential map, so the estimate always remains a valid pose; velocity and biases use ordinary addition. With $\mathbf J$ the stacked Jacobian and $\mathbf r$ the stacked whitened residuals, Levenberg--Marquardt (LM) solves
+\begin{equation}
+	\left(\mathbf J^\top \mathbf J + \lambda\,\mathrm{diag}(\mathbf J^\top \mathbf J)\right) \boldsymbol\delta = -\mathbf J^\top \mathbf r
+\end{equation}
+for the correction $\boldsymbol\delta$ at each iteration, behaving like Gauss--Newton for small $\lambda$ and like gradient descent for large $\lambda$, which improves convergence~\citep{more1978levenberg}. We use LM for offline (batch) optimization, where all states are optimized after the flight using every measurement, so earlier states also benefit from later observations. Online operation differs in that the estimate of $\mathbf x_k$ must be available when keyframe $k$ arrives, using only measurements up to that time, as a drone would need for control; re-solving the full graph with LM at every keyframe would also become slower as the flight grows. For online operation, we therefore solve the factor graph incrementally with iSAM2~\citep{kaess2012isam2}, which relinearizes only the variables whose estimates changed significantly and re-solves only the affected part of the graph.
+
+\subsection{IMU Preintegration Factor}
+\label{sec:imu}
+The IMU has two sensors: a 3-axis accelerometer and a 3-axis gyroscope, which measure the specific force (linear acceleration minus gravity) and the angular velocity of the drone in its body frame, formulated as
+\begin{equation}
+	\tilde{\boldsymbol\omega}(t) = \boldsymbol\omega_b(t) + \mathbf b^\omega(t) + \boldsymbol\eta^\omega(t), \qquad
+	\tilde{\mathbf a}(t) = {}^w_b\mathbf R(t)^\top\big({}^w\mathbf a(t) - {}^w\mathbf g\big) + \mathbf b^a(t) + \boldsymbol\eta^a(t),
+	\label{eq:imu_model}
+\end{equation}
+where $\tilde{\boldsymbol\omega}$ and $\tilde{\mathbf a}$ are the measured angular velocity and specific force, ${}^w_b\mathbf R$ is the rotational part of the pose ${}_b^w \mathbf{T}$, ${}^w\mathbf g = (0, 0, -9.81)^\top$ is the gravity vector in the world frame, $\boldsymbol\omega_b$ and ${}^w\mathbf a$ are the true angular velocity and linear acceleration, $\mathbf b^\omega$ and $\mathbf b^a$ are the gyroscope and accelerometer biases, and $\boldsymbol\eta^\omega$ and $\boldsymbol\eta^a$ are zero-mean white Gaussian noise. Note that the measurements have two parts: the true motion ($\boldsymbol\omega_b$ and ${}^w\mathbf a$) and the error ($\mathbf b^\omega$, $\mathbf b^a$, $\boldsymbol\eta^\omega$, $\boldsymbol\eta^a$). The biases are modeled as random walks, $\dot{\mathbf b}^\omega = \boldsymbol\eta^{\mathbf b^\omega}$ and $\dot{\mathbf b}^a = \boldsymbol\eta^{\mathbf b^a}$, where $\boldsymbol\eta^{\mathbf b^\omega}$ and $\boldsymbol\eta^{\mathbf b^a}$ are zero-mean white Gaussian noise, and are included in the state $\mathbf x_k$ and estimated jointly with the pose and velocity. We assume the IMU frame coincides with the body frame.
+
+Integrating Eq.~\eqref{eq:imu_model} gives the motion between consecutive IMU measurements (Appendix~\ref{app:imu}). However, the IMU measurements arrive at a higher frequency than the keyframes. This means every time state $\mathbf{x}_{k-1}$ is updated, all IMU measurements between keyframes $k-1$ and $k$ must be re-integrated, which is expensive. Preintegration by \citet{forster2017preintegration} avoids this by integrating the IMU measurements relative to the body frame of keyframe $k-1$, so that the preintegrated measurements $\Delta\tilde{\mathbf R}_{k-1,k}$, $\Delta\tilde{\mathbf v}_{k-1,k}$ and $\Delta\tilde{\mathbf p}_{k-1,k}$ do not depend on the state $\mathbf x_{k-1}$. They are computed once from the IMU measurements and the bias estimate, and corrected to first order when the bias estimate changes. The preintegrated factors are represented with the blue squares in Figure~\ref{fig:overview} and compare the preintegrated measurements with the relative motion between the two states:
+\begin{equation}
+	\mathbf r_{\mathcal I}(\mathbf x_{k-1}, \mathbf x_k; \mathcal I_{k-1,k}) = \begin{bmatrix}
+		\mathrm{Log}\big(\Delta\tilde{\mathbf R}_{k-1,k}^\top({}_b^w\mathbf R_{k-1}^\top{}_b^w\mathbf R_k)\big)\\
+		{}_b^w\mathbf R_{k-1}^\top(\mathbf v_k - \mathbf v_{k-1} - {}^w\mathbf g\,\Delta t_{k-1,k}) - \Delta\tilde{\mathbf v}_{k-1,k}\\
+		{}_b^w\mathbf R_{k-1}^\top(\mathbf p_k - \mathbf p_{k-1} - \mathbf v_{k-1}\Delta t_{k-1,k} - \tfrac12{}^w\mathbf g\,\Delta t_{k-1,k}^2) - \Delta\tilde{\mathbf p}_{k-1,k}\\
+		\mathbf b_k - \mathbf b_{k-1}
+	\end{bmatrix},
+\end{equation}
+
+where $\mathbf p_k$ is the translation of ${}^w_b\mathbf T_k$ and $\Delta t_{k-1,k}$ is the time between keyframes $k-1$ and $k$. The covariance $\Sigma_{k-1,k}$ is computed from the IMU noise and the preintegration Jacobians, as described in \citet{forster2017preintegration}.
+
+\subsection{Gate-Corner Reprojection Factor}
+\label{sec:reprojection}
+We define the reprojection residual as
+\begin{equation}
+	\mathbf r_{k,i} = \underbrace{\pi\left({}_b^c \mathbf T \ {}_b^w \mathbf T_{k}^{-1} \ {}^w \mathbf p_{a(k,i)}\right)}_{\text{projected pixel}} - \underbrace{\mathbf z_{k,i}}_{\text{observed pixel}},
+	\label{eq:reprojection}
+\end{equation}
+where ${}^w \mathbf p_{a(k,i)}$ denotes the 3D position, in the world frame, of the gate corner that observation $i$ is associated with (data association is described later in this section), ${}_b^c \mathbf T$ is the fixed transformation from the drone body frame to the camera frame, and $\pi(\cdot)$ is the camera projection function, which depends on the camera intrinsic parameters $\mathbf K$ and the lens distortion coefficients (points are in homogeneous coordinates where needed). Figure~\ref{fig:residuals} shows an example of the reprojection residual $\mathbf r_{k,i}$ on a real flight, and they are represented with the orange squares in Figure~\ref{fig:overview}.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{figures/residual_example.png}
+  \caption{\textbf{Reprojection residuals on a real flight.} Left: a camera frame with the gate corners overlaid. Right: magnified view of the blue box. Green circles are the labelled (observed) corners $\mathbf z_{k,i}$, red dots are the known 3D gate corners projected into the image, $\pi(\cdot)$ in Eq.~\eqref{eq:reprojection}, and yellow lines are the residuals $\mathbf r_{k,i}$ between them. In this example the corners are projected with the motion-capture ground-truth pose and the dataset's camera mount, so the residuals (median 19.8\,px, consistently downward) reflect calibration error rather than estimation error; during optimization, the projection uses the estimated pose ${}_b^w\mathbf T_k$.}
+  \label{fig:residuals}
+\end{figure}
+
+\subsection{Data association}
+The dataset labels do not include a gate ID for each detection, so we must match each detection to a gate on the map before we can use it in a factor. We define the association using $a(k, i)$ as in Eq.~\eqref{eq:reprojection}. We project the gates into the image from the pose predicted by the IMU preintegration and the previous state $\mathbf x_{k-1}$, and associate each detection with the projected gate whose corners are closest, within a threshold (see Fig.~\ref{fig:residuals}). A problem that arises is knowing on what side of the gate the drone is, since the sides switch if behind the gate; we resolve this by using the predicted pose to determine which side of the gate the camera is on and reordering the corners accordingly, since left and right swap when a gate is seen from behind. 
+
+We define the cost of detections as the mean pixel distance between the labelled corners and the projected corners,
+\begin{equation}
+	\label{eq:detection-cost}
+	c_{d,g} = \frac{1}{|\mathcal V_{d,g}|}\sum_{n \in \mathcal V_{d,g}} \big\|\mathbf z_{d,n} - \hat{\mathbf z}_{g,n}\big\|,
+\end{equation}
+where $\mathcal V_{d,g}$ is the set of corners that are both labelled in detection $d$ and validly projected for gate $g$, $\mathbf z_{d,n}$ is the labelled pixel of corner $n$ in detection $d$, and $\hat{\mathbf z}_{g,n}$ is the projected pixel of corner $n$ of gate $g$. 
+
+The association is then solved as a linear assignment problem with the Hungarian algorithm~\citep{kuhn1955hungarian,munkres1957algorithms}, where the pairs with a cost above a threshold are not assigned. This allows the system to handle missing detections and gate dropout. We let the threshold grow linearly with the time since the last gate observation, since the IMU prediction becomes less accurate over time.
+
+We use a matched label only if it is labelled visible and lies inside the region where the camera model is valid. We also evaluate an oracle association, where the ground-truth pose from motion capture is used instead of the predicted pose to associate each detection with the correct gate on the map, to isolate the effect of data association from the estimation performance.
+
+
+\subsection{Inference and Initialization}
+\label{sec:inference}
+Keyframes are selected from the camera frames at 30\, Hz. The first state $\mathbf x_0$ is initialized from the motion-capture pose and velocity at the first keyframe, with the prior $\mathbf r_0$ in Eq.~\eqref{eq:objective}; the initial IMU bias is estimated from a stationary period before take-off, using the ground-truth attitude to remove gravity, or set to zero if no such period exists. 
+
+
+For each new keyframe $k$, the IMU measurements $\mathcal I_{k-1,k}$ are preintegrated and applied to the current estimate of $\mathbf x_{k-1}$. The resulting prediction serves both as the initial value of $\mathbf x_k$ and for data association. Afterwards, the new factors are added, and iSAM2 updates the graph to produce the online estimate of $\mathbf x_k$. After the flight, the LM algorithm re-solves the full graph. Starting from the final iSAM2 estimate, it obtains the smoothed estimate. Ground truth is used during initialization, evaluation, and calibration.
+
+\section{Evaluation}
+\label{sec:evaluation}
+We evaluate the method on the Race Against the Machine dataset~\citep{bosello2024ratm}. We use 30 flights on three tracks (ellipse, lemniscate and the RATM track), 15 autonomous and 15 piloted. The piloted flights are longer and contain many more gate passages, with less repeatable motion since a human pilot is in the loop, so they test the method beyond the smooth, repeated laps of the autonomous controller. The dataset provides labelled gate corners, motion-capture ground-truth poses, and camera calibration parameters. We compare the gate-based visual-inertial method (Gate-VIO in the tables) against two baselines: an IMU-only (purely inertial) estimator, and a per-frame PnP (visual only) estimator that uses only the labelled gate corners in each frame. We report the absolute trajectory error (ATE) as the root-mean-square error (RMSE) of the position over all keyframes, without trajectory alignment since the gate map is expressed in the motion-capture frame, as the mean $\pm$ standard deviation over flights. Differences between methods are tested with a paired Wilcoxon signed-rank test over flights.
+
+\paragraph{Calibration.} The nominal camera tilt given by the dataset does not match the images exactly, so we refine the camera mount for each group of flights that share the same mount, using separate tune flights (01, 07 and 13). We fit a small rotation correction to the mount, keeping its translation fixed, by minimizing a robust reprojection error of the labelled corners given the ground-truth poses, and the evaluation flights reuse the refined mount of their group. The correction changes the tilt by up to $6.4^\circ$ and reduces the median reprojection error from 5.7--43.0~px to 1.8--5.7~px (Table~\ref{tab:extrinsics} in Appendix~\ref{app:calibration}). The tune flights are not used in the evaluation. We also estimate the offset between the motion-capture and IMU clocks for each flight, by matching the gyroscope rates to the body rates computed from the motion-capture attitude.
+
+\begin{table}[t]
+  \centering
+  \small
+  \caption{Results over 30 RATM flights. ATE RMSE (mean $\pm$ std over flights), median ATE and 1\,s relative position error (RPE) are in cm unless marked, maximum ATE is in m, and rotation RMSE is in degrees. Coverage is the percentage of keyframes with an estimate; PnP is scored only on the frames where it returns a pose.}
+  \label{tab:main}
+  \setlength{\tabcolsep}{4pt}
+  \begin{tabular}{lcccccc}
+    \toprule
+    Method & ATE RMSE & Median & Max [m] & Rot.\ [deg] & RPE 1\,s & Cov.\ [\%] \\
+    \midrule
+    \multicolumn{7}{l}{\emph{Autonomous flights (15)}}\\
+    Gate-VIO smoothed (batch) & $12.8 \pm 2.1$ & 10.8 & 0.27 & 1.98 & 16.9 & 100 \\
+    Gate-VIO smoothed (iSAM2) & $12.5 \pm 1.8$ & 10.5 & 0.26 & 1.93 & 16.6 & 100 \\
+    Gate-VIO online (iSAM2) & $16.3 \pm 1.4$ & 12.4 & 0.56 & 2.16 & 21.9 & 100 \\
+    Gate-VIO oracle assoc.\ (batch) & $12.8 \pm 2.2$ & 10.8 & 0.26 & 1.98 & 16.7 & 100 \\
+    Per-frame PnP & $40.2 \pm 18.6$ & 18.4 & 3.31 & 4.92 & 52.2 & 64 \\
+    IMU only & $395 \pm 368$\,m & 163\,m & 970 & 37.1 & 42.1\,m & 100 \\
+    \midrule
+    \multicolumn{7}{l}{\emph{Piloted flights (15)}}\\
+    Gate-VIO smoothed (batch) & $25.9 \pm 11.7$ & 11.4 & 2.04 & 1.35 & 21.1 & 100 \\
+    Gate-VIO smoothed (iSAM2) & $25.9 \pm 11.7$ & 11.4 & 2.04 & 1.34 & 21.2 & 100 \\
+    Gate-VIO online (iSAM2) & $28.2 \pm 11.3$ & 12.9 & 2.12 & 1.50 & 25.9 & 100 \\
+    Gate-VIO oracle assoc.\ (batch) & $24.7 \pm 11.2$ & 11.3 & 1.89 & 1.34 & 20.5 & 100 \\
+    Per-frame PnP & $30.6 \pm 31.0$ & 11.2 & 5.89 & 2.95 & 39.1 & 80 \\
+    IMU only & $856 \pm 512$\,m & 360\,m & 2109 & 44.4 & 33.8\,m & 100 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{Main Results}
+\label{sec:main-results}
+Table~\ref{tab:main} presents a summary of the results. During autonomous flights, the smoothed estimate achieves an ATE of $12.8 \pm 2.1$~cm and a rotation error of approximately $2^\circ$, with minimal variation across flights. The IMU-only estimator exhibits drift, resulting in errors of several hundred metres; the gate-corner factors are essential for maintaining bounded estimates. The smoothed estimate demonstrates greater accuracy than per-frame PnP across all 15 autonomous flights ($p = 6.1\times10^{-5}$, the minimum possible with 15 flights). Additionally, PnP provides a pose for only 64\% of keyframes, decreasing to 24--32\% on the autonomous lemniscate flights.
+
+On the piloted flights, the mean ATE increases to $25.9 \pm 11.7$~cm, while the median error (11.4~cm) remains similar to what we observed in autonomous flights. The RMSE is predominantly influenced by the end of these flights: on the piloted ellipse and lemniscate flights, the recording continues for several seconds after the drone passes its last gate, and with no gate in view the estimate drifts until the end of the recording, with maximum errors ranging from 3.7 to 4.5~m on flights 03p, 06p, 09p, and 10p. We therefore also evaluate each method on the racing segment of every flight, described below. The smoothed estimate outperforms PnP across all frames on only 4 of the 15 piloted flights ($p = 0.76$). Note that this comparison is not entirely equivalent, as PnP is evaluated solely on frames where it provides a pose. In contrast, the proposed method is assessed on every keyframe, including those lacking a usable detection.
+
+
+
+\begin{table}[t]
+  \centering
+  \small
+  \caption{ATE RMSE [cm] on the frames where PnP returns a pose, so all methods are scored on identical frames (mean $\pm$ std over flights).}
+  \label{tab:pnp_common}
+  \begin{tabular}{lccc}
+    \toprule
+    Method & All (30) & Autonomous (15) & Piloted (15) \\
+    \midrule
+    Gate-VIO smoothed (batch) & $13.1 \pm 4.1$ & $13.7 \pm 2.0$ & $12.4 \pm 5.5$ \\
+    Gate-VIO smoothed (iSAM2) & $12.9 \pm 4.1$ & $13.4 \pm 1.8$ & $12.4 \pm 5.6$ \\
+    Gate-VIO online (iSAM2) & $14.2 \pm 5.9$ & $13.4 \pm 1.8$ & $14.9 \pm 8.3$ \\
+    Per-frame PnP & $35.4 \pm 25.6$ & $40.2 \pm 18.6$ & $30.6 \pm 31.0$ \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Table~\ref{tab:pnp_common} therefore scores every method only on the frames where PnP returns a pose. On these identical frames, the smoothed estimate is more accurate than PnP on all 30 flights ($13.1$ vs.\ $35.4$~cm, $p = 1.9\times10^{-9}$), including all 15 piloted flights ($p = 6.1\times10^{-5}$). The piloted error of our method drops from 25.9~cm over all keyframes to 12.4~cm on these frames, which shows that its large errors occur on the frames without usable gate detections, where the estimate relies on the IMU alone.
+
+\paragraph{Racing segment.} To separate the race from the end of the recordings, Table~\ref{tab:racing} also reports the ATE over the racing segment of each flight, from the first keyframe to the last gate passage of the ground-truth trajectory. The racing segment covers 90--96\% of each piloted flight and 55--85\% of each autonomous flight. On the piloted flights, the ATE of the smoothed estimate drops from $25.9 \pm 11.7$~cm over the whole flight to $12.8 \pm 5.7$~cm, which is similar to the autonomous flights ($13.3 \pm 1.8$~cm), and its maximum error stays below 41~cm on every flight. On the autonomous flights, the end of the recording does not increase the error, and the ATE changes by less than 1~cm. Over the racing segment, the smoothed estimate is more accurate than PnP on all 30 flights ($p = 1.9\times10^{-9}$), including all 15 piloted flights ($p = 6.1\times10^{-5}$). As the results show that the difference between autonomous and piloted flights over the racing segment is very small, the method performs consistently well under both scenarios.
+
+\begin{table}[t]
+  \centering
+  \small
+  \caption{ATE RMSE [cm] over the whole flight and over the racing segment, from the first keyframe to the last gate passage (mean $\pm$ std over 15 flights per group). PnP is scored only on the frames where it returns a pose.}
+  \label{tab:racing}
+  \begin{tabular}{lcccc}
+    \toprule
+     & \multicolumn{2}{c}{Autonomous} & \multicolumn{2}{c}{Piloted} \\
+    \cmidrule(lr){2-3} \cmidrule(lr){4-5}
+    Method & Whole & Racing & Whole & Racing \\
+    \midrule
+    Gate-VIO smoothed (batch) & $12.8 \pm 2.1$ & $13.3 \pm 1.8$ & $25.9 \pm 11.7$ & $12.8 \pm 5.7$ \\
+    Gate-VIO smoothed (iSAM2) & $12.5 \pm 1.8$ & $13.1 \pm 1.6$ & $25.9 \pm 11.7$ & $12.8 \pm 5.8$ \\
+    Gate-VIO online (iSAM2) & $16.3 \pm 1.4$ & $14.9 \pm 2.0$ & $28.2 \pm 11.3$ & $15.7 \pm 8.4$ \\
+    Gate-VIO oracle assoc.\ (batch) & $12.8 \pm 2.2$ & $13.3 \pm 1.8$ & $24.7 \pm 11.2$ & $12.8 \pm 5.6$ \\
+    Per-frame PnP & $40.2 \pm 18.6$ & $31.1 \pm 9.4$ & $30.6 \pm 31.0$ & $28.7 \pm 29.7$ \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\paragraph{Qualitative results.} Figure~\ref{fig:rollout} shows 20~s of piloted flight 06p, which covers about three laps of the ellipse track. At this scale, the estimated and ground-truth trajectories overlap, and the error of the smoothed estimate stays below 20~cm. The intervals without a gate observation are short and coincide with the gate passages, when the gate that was just passed leaves the field of view of the camera. The error follows a similar pattern on every lap, which suggests a systematic error that depends on the position along the track, such as an error in the gate map or the camera mount, rather than random noise.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.85\linewidth]{figures/rollout_flight-06p-ellipse.pdf}
+  \caption{Roll-out of piloted flight 06p (ellipse track) over 20~s. (a) Ground-truth (black) and estimated trajectories, with the body frame drawn at ten numbered times (ground-truth frames faded). Orange rectangles are the gates and diamonds mark the gate passages. (b) Position error over the same window. Dashed lines mark the gate passages, grey spans have no gate observation, and the numbered ticks correspond to the frames in (a).}
+  \label{fig:rollout}
+\end{figure}
+
+\paragraph{Online and smoothed estimates.} Smoothing reduces error compared with the online estimate on 28 of the 30 flights ($p = 1.3\times10^{-7}$). Over the racing segment, it is more accurate on all 15 piloted flights but on only 10 of the 15 autonomous flights ($p = 0.022$); on the five autonomous ellipse flights, the online estimate is more accurate. For frames where PnP returns a pose, the online and smoothed estimates are identical on the autonomous flights (13.4~cm). Therefore, the improvement from smoothing mainly occurs on frames between gate observations. Re-solving the full graph with LM after the flight alters the ATE by only 0.1~cm on average (maximum 1.3~cm) compared with the final iSAM2 estimate, which is marginally more accurate on 14 of the 15 autonomous flights. The online iSAM2 update requires $6.7 \pm 2.1$~ms per keyframe on autonomous flights and $59.0 \pm 32.2$~ms on piloted flights, which have more than twice as many keyframes (2305 vs.\ 965 on average) and exceed the 33~ms budget of the 30~Hz keyframe rate. The offline LM solve requires 32~s and 336~s per flight on average. All timings were measured on a University of Toronto Mississauga Deerfield Hall laboratory computer equipped with a 13th Gen Intel Core i7-13700 CPU.
+
+\paragraph{Data association.} Using the ground-truth pose for association (oracle) alters the ATE by at most 0.3~cm on 29 of the 30 flights, and this difference is not statistically significant ($p = 0.22$). The exception is piloted flight 16p, where the predicted association increases the error by 17.4~cm. This difference arises entirely after the last gate passage: over the racing segment, the two associations change the ATE by at most 0.3~cm on every flight. Thus, data association is rarely the limiting factor.
+
+\paragraph{Robustness to corner noise.} To test the sensitivity to detection noise, we add zero-mean Gaussian noise with a standard deviation of 0--10~px to every labelled corner on six flights (05a, 05p, 08a, 08p, 14a and 14p: one autonomous and one piloted flight per track), with three random seeds each, while the reprojection factors keep their assumed noise of 2~px. These runs report the final iSAM2 estimate instead of the batch re-solve, which differ by 0.1~cm on average. As shown in Figure~\ref{fig:sweep_noise}, the smoothed estimate is almost unaffected up to 2~px, and its ATE rises only from about 14.4~cm to 16.8~cm at 10~px, while the online ATE rises from about 17.2~cm to 23.5~cm. Smoothing therefore also makes the estimate more robust to corner noise.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.65\linewidth]{figures/sweep_noise.pdf}
+  \caption{ATE RMSE against the standard deviation of the Gaussian noise added to the labelled corners, on six flights with three seeds each. Error bars show the standard deviation over flights and seeds.}
+  \label{fig:sweep_noise}
+\end{figure}
+
+\paragraph{Error between gate observations.} Figure~\ref{fig:gap} presents the position error as a function of time since the last gate observation, aggregated across all flights. For the majority of keyframes (90\%), the gate observation occurs within the last 50~ms. The smoothed estimate for these keyframes yields a median error of 9.0~cm with a 90th percentile of 18.3~cm. Whereas per-frame PnP yields 10.9~cm and 30.1~cm, respectively. As expected, the online error increases with the gap: the median rises from 10.2~cm to 15.7~cm for gaps of 0.5–1~s and to 37.4~cm for gaps of 1–2~s. Smoothing maintains lower errors at 9.4~cm and 25.1~cm, as subsequent observations correct the IMU propagation. For gaps greater than 2~s (1.7\% of keyframes), the median error for both the online and smoothed estimates is 1.1~m and the 90th percentile is 2.9~m; smoothing is no longer effective in this scenario. These keyframes occur after the final gate observation of a flight, when no more observations are available to correct the IMU propagation. All 10 intervals longer than 2~s are at the end of piloted ellipse and lemniscate flights, after the last gate passage, and the longest gap before the last gate passage is 1.83~s. Such long gaps account for the very large maximum errors observed on the piloted flights in Table~\ref{tab:main}.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.75\linewidth]{figures/gap_error.pdf}
+  \caption{Position error against the time since the last gate observation, pooled over all 30 flights. Markers show the median and shaded bands extend to the 90th percentile; note the logarithmic axis. The number of keyframes in each bin is given below its label, and bins with fewer than 20 keyframes are omitted.}
+  \label{fig:gap}
+\end{figure}
+
+\section{Limitations}
+We use labelled gate corners with visibility flags to evaluate the PnP-only and visual-inertial approaches. In a real-time system, these corners would need to be detected by a perception module, which would increase both the potential for error and the computational cost.
+
+Ground truth is also used outside of the evaluation. The initial state and IMU bias are taken from motion capture, the clock offset is estimated from motion-capture attitude, and the camera mount is refined with ground-truth poses on the tune flights. A deployed system would instead need its own initialization and a standard camera-IMU calibration. Even after the refinement, a median reprojection error of 1.8--5.7~px remains and only the rotation of the mount is refined, which may explain why the error stays near 13~cm even when gates are visible.
+
+Between gate observations, the estimate relies on the IMU alone. During the race the gaps are shorter than 2~s and the drift stays small, but once no gate is in view, such as after the last gate of a flight, the error grows without bound, reaching 4.5~m by the end of flight 06p. Tracking general visual features, as in standard visual-inertial odometry, would constrain the estimate in these segments.
+
+
+
+\section{Conclusions}
+
+
+In this project, we used a combination of visual and inertial data with GTSAM to localize a racing drone flying through gates with known geometry. Our visual-inertial approach achieves an ATE of about 13~cm on the autonomous flights, compared with about 40~cm for the vision-only PnP solver and 395~m for the IMU-only approach. On the Race Against the Machine dataset, we use a factor graph to demonstrate that, with both gate corners and IMU measurements, we can estimate the drone's state. Future work could expand on this paper by incorporating a real detector for gate-corner features. Another addition could be a fixed-lag smoother, which bounds the per-keyframe cost (GTSAM provides \texttt{IncrementalFixedLagSmoother}).
+
+
+
+
+
+%===============================================================================
+
+\clearpage
+% The acknowledgments are automatically included only in the final and preprint versions of the paper.
+
+%===============================================================================
+
+% no \bibliographystyle is required, since the corl style is automatically used.
+\bibliography{report}  % report.bib
+
+%===============================================================================
+
+\appendix
+
+\section{IMU Preintegration Details}
+\label{app:imu}
+
+The true motion follows the rigid-body kinematics $\dot{{}^w_b\mathbf R} = {}^w_b\mathbf R\,[\boldsymbol\omega_b]_\times$, $\dot{\mathbf v} = {}^w\mathbf a$, $\dot{\mathbf p} = \mathbf v$. We solve the true motion in terms of what the IMU reports by substituting Eq.~\eqref{eq:imu_model}:
+\begin{equation}
+	\dot{{}^w_b\mathbf R} = {}^w_b\mathbf R\,[\tilde{\boldsymbol\omega} - \mathbf b^\omega - \boldsymbol\eta^\omega]_\times,\qquad
+	\dot{\mathbf v} = {}^w_b\mathbf R\,(\tilde{\mathbf a} - \mathbf b^a - \boldsymbol\eta^a) + {}^w\mathbf g,\qquad
+	\dot{\mathbf p} = \mathbf v.
+\end{equation}
+Neglecting the noise and treating each measurement as constant over the IMU sampling interval $\Delta t$, the update rule between two IMU measurements $j$ and $j+1$ is then
+\begin{equation}
+\begin{aligned}
+	\mathbf R_{j+1} &= \mathbf R_j\,\mathrm{Exp}\big((\tilde{\boldsymbol\omega}_j - \mathbf b^\omega)\Delta t\big)\\
+	\mathbf v_{j+1} &= \mathbf v_j + {}^w\mathbf g\,\Delta t + \mathbf R_j(\tilde{\mathbf a}_j - \mathbf b^a)\Delta t\\
+	\mathbf p_{j+1} &= \mathbf p_j + \mathbf v_j\Delta t + \tfrac12{}^w\mathbf g\,\Delta t^2 + \tfrac12\mathbf R_j(\tilde{\mathbf a}_j - \mathbf b^a)\Delta t^2,
+\end{aligned}
+\end{equation}
+where $\mathbf R_j$, $\mathbf v_j$ and $\mathbf p_j$ are the rotation, velocity and position of the body in the world frame at IMU measurement $j$.
+
+\paragraph{Preintegrated measurements.} The preintegrated measurements follow the same update rule, but start from the body frame of keyframe $k-1$ (identity rotation, zero velocity and position) and leave out gravity and the initial velocity, which only depend on the states and therefore appear in the residual instead. With the bias held at its estimate $\bar{\mathbf b}_{k-1}$, for each IMU measurement $j$ between keyframes $k-1$ and $k$~\citep{forster2017preintegration},
+\begin{equation}
+\begin{aligned}
+	\Delta\tilde{\mathbf R}_{k-1,j+1} &= \Delta\tilde{\mathbf R}_{k-1,j}\,\mathrm{Exp}\big((\tilde{\boldsymbol\omega}_j - \bar{\mathbf b}^\omega_{k-1})\Delta t\big)\\
+	\Delta\tilde{\mathbf v}_{k-1,j+1} &= \Delta\tilde{\mathbf v}_{k-1,j} + \Delta\tilde{\mathbf R}_{k-1,j}(\tilde{\mathbf a}_j - \bar{\mathbf b}^a_{k-1})\Delta t\\
+	\Delta\tilde{\mathbf p}_{k-1,j+1} &= \Delta\tilde{\mathbf p}_{k-1,j} + \Delta\tilde{\mathbf v}_{k-1,j}\Delta t + \tfrac12\Delta\tilde{\mathbf R}_{k-1,j}(\tilde{\mathbf a}_j - \bar{\mathbf b}^a_{k-1})\Delta t^2,
+\end{aligned}
+\end{equation}
+until the IMU measurement at keyframe $k$, which gives $\Delta\tilde{\mathbf R}_{k-1,k}$, $\Delta\tilde{\mathbf v}_{k-1,k}$ and $\Delta\tilde{\mathbf p}_{k-1,k}$.
+
+\paragraph{Bias correction.} When the bias estimate changes by $\delta\mathbf b = \mathbf b_{k-1} - \bar{\mathbf b}_{k-1}$, the preintegrated measurements are corrected to first order instead of being re-integrated:
+\begin{equation}
+\begin{aligned}
+	\Delta\tilde{\mathbf R}_{k-1,k}(\mathbf b_{k-1}) &\approx \Delta\tilde{\mathbf R}_{k-1,k}(\bar{\mathbf b}_{k-1})\,\mathrm{Exp}\Big(\tfrac{\partial \Delta\tilde{\mathbf R}}{\partial \mathbf b^\omega}\,\delta\mathbf b^\omega\Big)\\
+	\Delta\tilde{\mathbf v}_{k-1,k}(\mathbf b_{k-1}) &\approx \Delta\tilde{\mathbf v}_{k-1,k}(\bar{\mathbf b}_{k-1}) + \tfrac{\partial \Delta\tilde{\mathbf v}}{\partial \mathbf b^\omega}\,\delta\mathbf b^\omega + \tfrac{\partial \Delta\tilde{\mathbf v}}{\partial \mathbf b^a}\,\delta\mathbf b^a,
+\end{aligned}
+\end{equation}
+and similarly for $\Delta\tilde{\mathbf p}_{k-1,k}$, where the Jacobians are accumulated during preintegration.
+
+\section{Camera Mount Calibration}
+\label{app:calibration}
+Table~\ref{tab:extrinsics} lists the camera mount refinement for each group of flights that share the same mount.
+
+\begin{table}[h]
+  \centering
+  \small
+  \caption{Camera mount refinement on the tune flights: camera tilt and median reprojection error of the labelled corners before and after the refinement.}
+  \label{tab:extrinsics}
+  \begin{tabular}{llcc}
+    \toprule
+    Group & Tune flights & Tilt [deg] & Median error [px] \\
+    \midrule
+    Ellipse and lemniscate, $50^\circ$ & 01a & $50.0 \rightarrow 50.2$ & $5.7 \rightarrow 1.8$ \\
+    Ellipse and lemniscate, $40^\circ$ & 07a & $40.0 \rightarrow 36.5$ & $22.1 \rightarrow 1.8$ \\
+    Ellipse and lemniscate, $30^\circ$ & 01p, 07p & $30.0 \rightarrow 28.0$ & $13.9 \rightarrow 2.4$ \\
+    RATM track, autonomous, $50^\circ$ & 13a & $50.0 \rightarrow 49.5$ & $8.2 \rightarrow 3.3$ \\
+    RATM track, piloted, $50^\circ$ & 13p & $50.0 \rightarrow 56.4$ & $43.0 \rightarrow 5.7$ \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{Contributions}
+All work in this project, including the implementation, experiments and report, was done by Fata Asgharzadniazi.
+
+\end{document}
