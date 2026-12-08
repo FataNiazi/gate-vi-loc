@@ -9,3 +9,7 @@ __pycache__/
 *.synctex.gz
 .venv/
 results/
+
+# Report: LaTeX source and figures stay local; only the compiled PDF is tracked
+report/*
+!report/report.pdf
