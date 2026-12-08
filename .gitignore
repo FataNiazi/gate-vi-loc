@@ -13,3 +13,6 @@ results/
 # Report: LaTeX source and figures stay local; only the compiled PDF is tracked
 report/*
 !report/report.pdf
+
+# Dataset (downloaded into the repo root)
+drone-racing-dataset/
