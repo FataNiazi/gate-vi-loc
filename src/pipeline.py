@@ -134,9 +134,9 @@ class MethodRun:
         Ground truth at the keyframe times.
     metrics:
         Metrics dict per trajectory name (see ``metrics.summarize``), plus
-        ``runtime_ms_mean`` for Gate-VIO trajectories.
+        ``runtime_ms_mean`` for Gate-VI-Loc trajectories.
     vio:
-        Full Gate-VIO result (None if Gate-VIO was not run).
+        Full Gate-VI-Loc result (None if Gate-VI-Loc was not run).
     """
     keyframes: list[Frame] = field(repr=False)
     trajectories: dict[str, Trajectory] = field(repr=False)
@@ -159,7 +159,7 @@ def run_methods(flight: Flight, camera: Camera, cfg: dict, methods=ALL_METHODS,
             "gate_vio_oracle" forces ground-truth association.
         frames: Keyframes (default: ``graph.default_keyframes``); pass perturbed frames
             for the robustness experiments.
-        batch: Also run batch LM after Gate-VIO (default: ``batch.enabled``).
+        batch: Also run batch LM after Gate-VI-Loc (default: ``batch.enabled``).
         verbose: Print progress.
 
     Returns:
@@ -211,7 +211,7 @@ def gap_analysis(run: MethodRun, cfg: dict) -> dict:
     """
     Position error binned by time since the last gate observation, per trajectory.
 
-    Uses Gate-VIO's observation counts (requires a Gate-VIO run).
+    Uses Gate-VI-Loc's observation counts (requires a Gate-VI-Loc run).
 
     Args:
         run: Output of ``run_methods``.
@@ -221,7 +221,7 @@ def gap_analysis(run: MethodRun, cfg: dict) -> dict:
         dict: trajectory name -> ``metrics.error_by_gap`` output, plus "gap_s".
     """
     if run.vio is None:
-        raise ValueError("gap analysis needs a Gate-VIO run")
+        raise ValueError("gap analysis needs a Gate-VI-Loc run")
     edges = np.asarray(cfg.get("experiments", {}).get("gap_bins", [0, 0.05, 0.25, 0.5, 1.0, 2.0, 1e9]), dtype=float)
     gap = time_since_observation(run.gt.t, run.vio.num_obs)
     out = {"gap_s": gap.tolist()}

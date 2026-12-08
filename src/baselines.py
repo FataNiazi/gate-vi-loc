@@ -1,5 +1,5 @@
 """
-Baselines for Gate-VIO.
+Baselines for Gate-VI-Loc.
 
 """
 

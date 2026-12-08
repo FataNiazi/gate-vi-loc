@@ -50,10 +50,10 @@ from src.plotting import METHOD_STYLE  # noqa: E402
 
 METHOD_ORDER = ("gate_vio_batch", "gate_vio_smoothed", "gate_vio_online", "gate_vio_oracle_batch",
                 "gate_vio_oracle_smoothed", "gate_vio_oracle_online", "pnp", "imu_only")
-TABLE_ROWS = (("gate_vio_batch", "Gate-VIO smoothed (batch)"),
-              ("gate_vio_smoothed", "Gate-VIO smoothed (iSAM2)"),
-              ("gate_vio_online", "Gate-VIO online (iSAM2)"),
-              ("gate_vio_oracle_batch", "Gate-VIO oracle assoc. (batch)"),
+TABLE_ROWS = (("gate_vio_batch", "Gate-VI-Loc smoothed (batch)"),
+              ("gate_vio_smoothed", "Gate-VI-Loc smoothed (iSAM2)"),
+              ("gate_vio_online", "Gate-VI-Loc online (iSAM2)"),
+              ("gate_vio_oracle_batch", "Gate-VI-Loc oracle assoc. (batch)"),
               ("pnp", "Per-frame PnP"))
 TESTS = (("gate_vio_batch", "pnp"), ("gate_vio_batch", "gate_vio_online"))
 GROUPS = ("all", "autonomous", "piloted")

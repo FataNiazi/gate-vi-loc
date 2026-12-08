@@ -2,7 +2,7 @@
 
 PnP's ATE in ``main.csv`` counts only the keyframes where it produced a pose (64% on
 autonomous and 80% on piloted flights), so it skips exactly the hard frames, while
-Gate-VIO is scored on all of them. This script re-evaluates the saved trajectories in
+Gate-VI-Loc is scored on all of them. This script re-evaluates the saved trajectories in
 ``<results_dir>/runs/<flight>/`` on the frames where PnP is valid, so all methods are
 compared on identical frames. No estimator is re-run.
 

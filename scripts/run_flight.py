@@ -4,7 +4,7 @@ Outputs go to ``<results_dir>/runs/<flight>/``:
 
     <method>.npz           trajectories (see metrics.Trajectory)
     ground_truth.npz       ground truth at the keyframe times
-    diagnostics.npz        Gate-VIO observation counts, biases, runtimes
+    diagnostics.npz        Gate-VI-Loc observation counts, biases, runtimes
     metrics.json           ATE/RPE per method and run information
     gap.json               error vs time since the last gate observation
     topview.pdf, error_vs_time.pdf, error_by_gap.pdf

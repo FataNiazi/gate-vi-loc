@@ -1,5 +1,5 @@
 """
-Camera model for Gate-VIO: OpenCV pinhole + radial-tangential distortion.
+Camera model for Gate-VI-Loc: OpenCV pinhole + radial-tangential distortion.
 
 
 The dataset's intrinsics come from ``cv2.calibrateCamera`` with

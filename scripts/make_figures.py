@@ -122,7 +122,8 @@ def pooled_gap(run_dirs: list[Path], cfg: dict, out: Path) -> None:
     gap_all = np.concatenate(gaps)
     res = {m: error_by_gap(np.concatenate(e), gap_all, edges) for m, e in errs.items()
            if len(e) == len(gaps)}
-    plot_error_by_gap(res, out / "gap_error.pdf", f"pooled over {len(gaps)} flights")
+    plot_error_by_gap(res, out / "gap_error.pdf",
+                      methods=("gate_vio_online", "gate_vio_batch", "pnp"), ylim=(0.05, 5.0))
     (out / "gap_error.json").write_text(json.dumps(res, indent=2))
 
 

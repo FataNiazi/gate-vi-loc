@@ -1,4 +1,4 @@
-"""Gate-VIO estimator: IMU preintegration + gate-corner reprojection factors in GTSAM.
+"""Gate-VI-Loc estimator: IMU preintegration + gate-corner reprojection factors in GTSAM.
 
 State per keyframe k (keys from ``gtsam.symbol_shorthand``):
 
@@ -176,7 +176,7 @@ def _diag(sigmas) -> gtsam.noiseModel.Diagonal:
 @dataclass
 class GateVIOResult:
     """
-    Everything one Gate-VIO run produces.
+    Everything one Gate-VI-Loc run produces.
 
     === Attributes ===
     online:

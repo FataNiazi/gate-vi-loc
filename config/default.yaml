@@ -1,4 +1,4 @@
-# Gate-VIO configuration. Every tunable number lives here (ONBOARDING.md §8).
+# Gate-VI-Loc configuration. Every tunable number lives here.
 # Relative paths are resolved against the repository root; ~ is expanded.
 
 # --- Paths -------------------------------------------------------------------

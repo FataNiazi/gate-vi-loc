@@ -1,4 +1,4 @@
-"""Plotting helpers for Gate-VIO (matplotlib, headless-safe).
+"""Plotting helpers for Gate-VI-Loc (matplotlib, headless-safe).
 
 Figures are written as PDF (for the report) unless the path says otherwise. Colours
 are fixed per method so every figure in the report uses the same legend.
@@ -21,12 +21,12 @@ METHOD_STYLE = {
     "ground_truth": {"color": "black", "label": "Ground truth", "ls": "-"},
     "imu_only": {"color": "#999999", "label": "IMU only", "ls": ":"},
     "pnp": {"color": "#E69F00", "label": "Per-frame PnP", "ls": "none", "marker": "."},
-    "gate_vio_online": {"color": "#56B4E9", "label": "Gate-VIO online (iSAM2)", "ls": "-"},
-    "gate_vio_smoothed": {"color": "#0072B2", "label": "Gate-VIO smoothed (iSAM2)", "ls": "--"},
-    "gate_vio_batch": {"color": "#0072B2", "label": "Gate-VIO smoothed (batch)", "ls": "-"},
-    "gate_vio_oracle_online": {"color": "#009E73", "label": "Gate-VIO online, oracle assoc.", "ls": "-"},
-    "gate_vio_oracle_smoothed": {"color": "#009E73", "label": "Gate-VIO smoothed, oracle assoc.", "ls": "--"},
-    "gate_vio_oracle_batch": {"color": "#009E73", "label": "Gate-VIO batch, oracle assoc.", "ls": "-"},
+    "gate_vio_online": {"color": "#56B4E9", "label": "Gate-VI-Loc online (iSAM2)", "ls": "-"},
+    "gate_vio_smoothed": {"color": "#0072B2", "label": "Gate-VI-Loc smoothed (iSAM2)", "ls": "--"},
+    "gate_vio_batch": {"color": "#0072B2", "label": "Gate-VI-Loc smoothed (batch)", "ls": "-"},
+    "gate_vio_oracle_online": {"color": "#009E73", "label": "Gate-VI-Loc online, oracle assoc.", "ls": "-"},
+    "gate_vio_oracle_smoothed": {"color": "#009E73", "label": "Gate-VI-Loc smoothed, oracle assoc.", "ls": "--"},
+    "gate_vio_oracle_batch": {"color": "#009E73", "label": "Gate-VI-Loc batch, oracle assoc.", "ls": "-"},
 }
 
 
@@ -109,32 +109,68 @@ def plot_error_vs_time(trajs: dict[str, Trajectory], gt: Trajectory, num_obs: np
     _save(fig, path)
 
 
-def plot_error_by_gap(results: dict[str, dict], path: Path, title: str = "") -> None:
+def plot_error_by_gap(results: dict[str, dict], path: Path, title: str = "",
+                      methods: tuple[str, ...] | None = None, min_count: int = 20,
+                      ylim: tuple[float, float] | None = None) -> None:
     """
     Median (and 90th percentile) position error vs time since the last gate observation.
+
+    Each method is a line through the bin medians with a band up to the 90th percentile.
+    Bins holding fewer than ``min_count`` keyframes are left out, and the x tick labels
+    carry the keyframe count per bin (taken from the first plotted method).
 
     Args:
         results: Method name -> ``metrics.error_by_gap`` output.
         path: Output file.
-        title: Figure title.
+        title: Figure title (empty for none; the caption usually says it).
+        methods: Methods to plot, in legend order (None = all in ``results``).
+        min_count: Smallest number of keyframes for a bin to be plotted.
+        ylim: Y-axis limits in m (None = automatic).
     """
+    names = [m for m in (methods or results) if m in results]
     fig, ax = plt.subplots(figsize=(5, 3))
-    for name, r in results.items():
+    labels, counts = None, None
+    for name in names:
+        r = results[name]
         edges = np.asarray(r["edges"], dtype=float)
-        labels = [f"{lo:g}-{hi:g}" if hi < 1e6 else f">{lo:g}" for lo, hi in zip(edges[:-1], edges[1:])]
-        x = np.arange(len(labels))
+        med = np.asarray(r["median"], dtype=float)
+        p90 = np.asarray(r["p90"], dtype=float)
+        cnt = np.asarray(r["count"], dtype=float)
+        x = np.arange(len(med))
+        if labels is None:
+            labels = [f"{lo:g}\u2013{hi:g}" if hi < 1e6 else f">{lo:g}"
+                      for lo, hi in zip(edges[:-1], edges[1:])]
+            counts = cnt
+        keep = (cnt >= min_count) & np.isfinite(med)
         s = style(name)
         s.pop("marker", None)
+        s.pop("markersize", None)
         s["linestyle"] = "-"
-        ax.plot(x, r["median"], marker="o", **s)
-        ax.fill_between(x, r["median"], r["p90"], color=s.get("color"), alpha=0.15)
-    ax.set_xticks(x)
-    ax.set_xticklabels(labels, fontsize=7)
-    ax.set_xlabel("time since last gate observation [s]")
-    ax.set_ylabel("position error [m] (median, p90)")
+        if keep.sum() > 1:
+            ax.plot(x[keep], med[keep], marker="o", markersize=4, **s)
+            ax.fill_between(x[keep], med[keep], p90[keep], color=s.get("color"), alpha=0.15,
+                            linewidth=0)
+        elif keep.sum() == 1:  # a single bin: offset it so it does not hide the other methods
+            xs = x[keep] + 0.1
+            ax.plot(xs, med[keep], marker="o", markersize=4, **s)
+            ax.vlines(xs, med[keep], p90[keep], color=s.get("color"), alpha=0.5, linewidth=3)
+    if labels is not None:
+        ax.set_xticks(np.arange(len(labels)))
+        ax.set_xticklabels([f"{lab}\nn={int(n):,}" for lab, n in zip(labels, counts)], fontsize=8)
+    ax.set_xlabel("time since last gate observation [s]", fontsize=9)
+    ax.set_ylabel("position error [m]", fontsize=9)
     ax.set_yscale("log")
-    ax.legend(fontsize=7)
-    ax.set_title(title, fontsize=9)
+    if ylim is not None:
+        ax.set_ylim(*ylim)
+        ticks = [t for t in (0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10) if ylim[0] <= t <= ylim[1]]
+        ax.set_yticks(ticks)
+        ax.set_yticklabels([f"{t:g}" for t in ticks])
+        ax.minorticks_off()
+    ax.tick_params(axis="y", labelsize=8)
+    ax.grid(True, which="major", axis="y", alpha=0.3)
+    ax.legend(fontsize=8, loc="upper left", frameon=False)
+    if title:
+        ax.set_title(title, fontsize=9)
     _save(fig, path)
 
 

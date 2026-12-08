@@ -1,4 +1,4 @@
-"""Trajectories and evaluation metrics for Gate-VIO.
+"""Trajectories and evaluation metrics for Gate-VI-Loc.
 
 Estimates and ground truth share the mocap world frame W (the gate map is given in
 it), so **no trajectory alignment** is applied: ATE is computed directly. This

@@ -1,5 +1,5 @@
 """
-Data association for Gate-VIO: labelled gate corners <-> 3D gate-map corners.
+Data association for Gate-VI-Loc: labelled gate corners <-> 3D gate-map corners.
 
 The labels carry no gate ID and their lines are unordered (``data.py``), so each
 detection has to be matched to a gate of the map. 

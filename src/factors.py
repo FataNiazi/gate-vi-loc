@@ -1,5 +1,5 @@
 """
-GTSAM factors for Gate-VIO.
+GTSAM factors for Gate-VI-Loc.
 
 One **gate-corner reprojection factor** per labelled corner, on the body pose X(k):
 

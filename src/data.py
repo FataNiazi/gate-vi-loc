@@ -1,4 +1,4 @@
-"""Data loading for Gate-VIO: the Race Against the Machine (RATM) drone racing dataset.
+"""Data loading for Gate-VI-Loc: the Race Against the Machine (RATM) drone racing dataset.
 
 Everything leaves this module in SI units, on one master clock per flight:
 
