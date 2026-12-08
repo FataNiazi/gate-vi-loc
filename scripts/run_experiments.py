@@ -8,16 +8,6 @@ Experiments (config ``experiments``):
     outliers   random-pixel outliers, ``outlier_rates`` x ``seeds``
     dropout    detection blackouts of ``dropout_seconds`` every ``dropout_period`` s
 
-Each CSV row is one (flight, method, parameter value, seed) with all metrics from
-``metrics.summarize``. Output: ``<results_dir>/experiments/<experiment>.csv``.
-
-Usage::
-
-    python scripts/run_experiments.py --exp main
-    python scripts/run_experiments.py --exp noise outliers dropout --workers 4
-    python scripts/run_experiments.py --exp main --flights flight-01a-ellipse flight-03a-ellipse
-    python scripts/run_experiments.py --exp noise outliers dropout --no-batch --seeds 0 1 2
-
 ``--no-batch`` skips the batch LM re-solve (400-600 s per piloted flight); report
 ``gate_vio_smoothed`` instead, which is within ~1 cm of batch on every main-experiment
 flight. ``--seeds`` overrides ``experiments.seeds``.
@@ -63,7 +53,11 @@ def _rows(run, flight, experiment: str, param_value, seed) -> list[dict]:
     return rows
 
 
-def run_flight_experiments(name: str, cfg: dict, experiments: list[str]) -> dict[str, list[dict]]:
+def run_flight_experiments(
+        name: str, 
+        cfg: dict, 
+        experiments: list[str]
+    ) -> dict[str, list[dict]]:
     """
     All requested experiments for one flight (runs in a worker process).
 
@@ -86,6 +80,7 @@ def run_flight_experiments(name: str, cfg: dict, experiments: list[str]) -> dict
         out["main"] += _rows(run, flight, "main", 0, 0)
         run_dir = results_dir(cfg, "runs", flight.name)
         save_run(run, flight, run_dir, extra={"methods": list(exp_cfg["main_methods"])})
+
         if run.vio is not None:
             import json
             (run_dir / "gap.json").write_text(json.dumps(gap_analysis(run, cfg)))
@@ -125,6 +120,7 @@ def main() -> None:
         cfg.setdefault("batch", {})["enabled"] = False
     if args.seeds is not None:
         cfg["experiments"]["seeds"] = args.seeds
+
     experiments = list(EXPERIMENTS) if "all" in args.exp else args.exp
     flights = select_flights(cfg, args.flights)
     print(f"experiments {experiments} on {len(flights)} flights with {args.workers} worker(s)")
@@ -132,15 +128,17 @@ def main() -> None:
     rows = {e: [] for e in experiments}
     failures = []
     tic = time.time()
+
     if args.workers <= 1:
         for i, name in enumerate(flights):
             print(f"[{i + 1}/{len(flights)}] {name}")
             try:
                 for e, r in run_flight_experiments(name, copy.deepcopy(cfg), experiments).items():
                     rows[e] += r
-            except Exception:  # noqa: BLE001 - keep going, report at the end
+            except Exception:  
                 failures.append(name)
                 traceback.print_exc()
+    
     else:
         with ProcessPoolExecutor(max_workers=args.workers) as pool:
             futures = {pool.submit(run_flight_experiments, n, copy.deepcopy(cfg), experiments): n for n in flights}
@@ -150,7 +148,8 @@ def main() -> None:
                     for e, r in fut.result().items():
                         rows[e] += r
                     print(f"[{i + 1}/{len(flights)}] {name} done")
-                except Exception:  # noqa: BLE001
+
+                except Exception:  
                     failures.append(name)
                     print(f"[{i + 1}/{len(flights)}] {name} FAILED")
                     traceback.print_exc()
@@ -161,6 +160,7 @@ def main() -> None:
             df = pd.DataFrame(r).sort_values(["flight", "method", "param_value", "seed"])
             df.to_csv(out_dir / f"{e}.csv", index=False)
             print(f"wrote {out_dir / (e + '.csv')} ({len(df)} rows)")
+    
     print(f"finished in {(time.time() - tic) / 60:.1f} min")
     if failures:
         print(f"FAILED flights: {failures}")

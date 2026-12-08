@@ -96,6 +96,7 @@ def relinearize_threshold(value):
     """
     if not isinstance(value, dict):
         return float(value)
+    
     m = gtsam.ISAM2ThresholdMap()
     m.insert(("x", np.full(6, float(value["pose"]))))
     m.insert(("v", np.full(3, float(value["velocity"]))))
@@ -145,23 +146,29 @@ def initial_bias(flight: Flight, t_first: float, imu_cfg: dict) -> gtsam.imuBias
     zero = gtsam.imuBias.ConstantBias(np.zeros(3), np.zeros(3))
     if imu_cfg.get("init_bias", "zero") != "static":
         return zero
+
     window = float(imu_cfg.get("static_window", 1.0))
     v_max = float(imu_cfg.get("static_speed_max", 0.1))
     t_lo = max(t_first - window, flight.imu.t[0], flight.gt.t[0])
     t_hi = min(t_first + window, flight.imu.t[-1], flight.gt.t[-1])
     m = (flight.imu.t >= t_lo) & (flight.imu.t <= t_hi)
+
     if m.sum() >= 2:
         _, _, v = flight.gt.at(flight.imu.t[m])
         m[np.nonzero(m)[0][np.linalg.norm(v, axis=1) > v_max]] = False
+    
     if m.sum() < 100:
         warnings.warn(f"{flight.name}: no stationary period within {window} s of the first "
                       f"keyframe (speed < {v_max} m/s); starting from zero IMU bias")
         return zero
+
     _, R, _ = flight.gt.at(flight.imu.t[m])
     g_up = np.array([0.0, 0.0, float(imu_cfg["gravity"])])
     f_expected = np.einsum("nji,j->ni", R, g_up)          # R_wb^T g_up
+
     b_acc = (flight.imu.acc[m] - f_expected).mean(axis=0)
     b_gyro = flight.imu.gyro[m].mean(axis=0)
+
     return gtsam.imuBias.ConstantBias(b_acc, b_gyro)
 
 
@@ -233,9 +240,16 @@ class GateVIO:
         If True, store the causal marginal position covariance of each new pose.
     """
 
-    def __init__(self, flight: Flight, camera: Camera, cfg: dict,
-                 frames: list[Frame] | None = None, association_mode: str | None = None,
-                 compute_covariance: bool | None = None) -> None:
+    def __init__(
+            self, 
+            flight: Flight, 
+            camera: Camera, 
+            cfg: dict,
+            frames: list[Frame] | None = None, 
+            association_mode: str | None = None,
+            compute_covariance: bool | None = None
+        ) -> None:
+        
         self.flight = flight
         self.camera = camera
         self.cfg = cfg
@@ -306,6 +320,7 @@ class GateVIO:
             # 1. IMU factor and prediction (k > 0)
             if k == 0:
                 pred_pose, pred_vel = pose0, vel0
+                
             else:
                 pim = gtsam.PreintegratedCombinedMeasurements(self.params, prev_bias)
                 for a, w, dt in zip(*flight.imu.segment(t_kf[k - 1], t_kf[k])):

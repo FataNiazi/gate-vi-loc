@@ -9,20 +9,6 @@ where p_w is the known 3D corner (gate map), z the labelled pixel, pi the OpenCV
 radial-tangential projection (``camera.Camera``) and T_cb the inverse camera mount.
 The noise model is isotropic in pixels, wrapped in a Huber M-estimator so single bad
 corners are down-weighted without discarding the whole gate.
-
-GTSAM conventions:
-
-With p_b = R^T (p_w - t) the body-frame point, this gives
-d p_b / d omega = [p_b]x and d p_b / d v = -I, hence
-
-    J = d pi / d p_c  @  R_cb  @  [ [p_b]x , -I ]          (2 x 6)
-
-If the corner is behind the camera or outside the model's valid radius at the
-current linearization point, the factor returns a zero residual and a zero Jacobian
-(it switches itself off) instead of feeding the optimizer a meaningless pixel.
-
-``tests/test_factors.py`` checks the Jacobian against finite differences through
-``Pose3.retract``.
 """
 
 from __future__ import annotations
