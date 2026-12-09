@@ -1,16 +1,14 @@
-"""Run the report's experiments over many flights and write one CSV per experiment.
+"""
+Run the report's experiments over many flights and write one CSV per experiment.
 
-Experiments (config ``experiments``):
+Experiments (config 'experiments'):
 
-    main       all ``main_methods`` on every flight, clean labels. Also saves each
-               flight's run to ``<results_dir>/runs/<flight>/`` (as run_flight.py does).
-    noise      Gaussian pixel noise on the labels, ``pixel_noise_levels`` x ``seeds``
-    outliers   random-pixel outliers, ``outlier_rates`` x ``seeds``
-    dropout    detection blackouts of ``dropout_seconds`` every ``dropout_period`` s
+    main       all 'main_methods' on every flight, clean labels. Also saves each
+               flight's run to '<results_dir>/runs/<flight>/' (as run_flight.py does).
+    noise      Gaussian pixel noise on the labels, 'pixel_noise_levels' x 'seeds'
+    outliers   random-pixel outliers, 'outlier_rates' x 'seeds'
+    dropout    detection blackouts of 'dropout_seconds' every 'dropout_period' s
 
-``--no-batch`` skips the batch LM re-solve (400-600 s per piloted flight); report
-``gate_vio_smoothed`` instead, which is within ~1 cm of batch on every main-experiment
-flight. ``--seeds`` overrides ``experiments.seeds``.
 """
 
 from __future__ import annotations
@@ -30,10 +28,10 @@ import pandas as pd
 REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT))
 
-from src.data import load_config  # noqa: E402
-from src.graph import default_keyframes  # noqa: E402
-from src.perturb import add_dropout, add_outliers, add_pixel_noise  # noqa: E402
-from src.pipeline import (gap_analysis, prepare_flight, results_dir, run_methods,  # noqa: E402
+from src.data import load_config  
+from src.graph import default_keyframes  
+from src.perturb import add_dropout, add_outliers, add_pixel_noise 
+from src.pipeline import (gap_analysis, prepare_flight, results_dir, run_methods,  
                           save_run, select_flights)
 
 EXPERIMENTS = ("main", "noise", "outliers", "dropout")
@@ -42,14 +40,17 @@ SWEEPS = {"noise": "pixel_noise_levels", "outliers": "outlier_rates", "dropout":
 
 def _rows(run, flight, experiment: str, param_value, seed) -> list[dict]:
     rows = []
+
     for method, m in run.metrics.items():
         if "ate_pos_rmse" not in m:
             continue
+
         rows.append({"experiment": experiment, "flight": flight.name, "control": flight.info.control,
                      "track": flight.info.track, "method": method, "param_value": param_value,
                      "seed": seed, "num_keyframes": len(run.keyframes),
                      "keyframes_with_obs": float((run.vio.num_obs > 0).mean()) if run.vio is not None else np.nan,
                      **m})
+
     return rows
 
 
@@ -88,19 +89,24 @@ def run_flight_experiments(
     for exp in experiments:
         if exp == "main":
             continue
+
         for value in exp_cfg[SWEEPS[exp]]:
             for seed in exp_cfg["seeds"]:
                 rng = np.random.default_rng(1000 * seed + 17)
+
                 if exp == "noise":
                     frames = add_pixel_noise(base_frames, float(value), rng)
                 elif exp == "outliers":
                     frames = add_outliers(base_frames, float(value), flight.info.image_size, rng)
                 else:
                     frames = add_dropout(base_frames, float(value), float(exp_cfg["dropout_period"]), rng)
+
                 run = run_methods(flight, camera, cfg, methods=exp_cfg["sweep_methods"], frames=frames)
                 out[exp] += _rows(run, flight, exp, value, seed)
+
                 if float(value) == 0.0:
                     break   # the unperturbed setting is deterministic: one seed is enough
+
     return out
 
 
@@ -116,8 +122,10 @@ def main() -> None:
     args = ap.parse_args()
 
     cfg = load_config(args.config)
+
     if args.no_batch:
         cfg.setdefault("batch", {})["enabled"] = False
+
     if args.seeds is not None:
         cfg["experiments"]["seeds"] = args.seeds
 
@@ -132,6 +140,7 @@ def main() -> None:
     if args.workers <= 1:
         for i, name in enumerate(flights):
             print(f"[{i + 1}/{len(flights)}] {name}")
+
             try:
                 for e, r in run_flight_experiments(name, copy.deepcopy(cfg), experiments).items():
                     rows[e] += r
@@ -142,11 +151,14 @@ def main() -> None:
     else:
         with ProcessPoolExecutor(max_workers=args.workers) as pool:
             futures = {pool.submit(run_flight_experiments, n, copy.deepcopy(cfg), experiments): n for n in flights}
+
             for i, fut in enumerate(as_completed(futures)):
                 name = futures[fut]
+
                 try:
                     for e, r in fut.result().items():
                         rows[e] += r
+
                     print(f"[{i + 1}/{len(flights)}] {name} done")
 
                 except Exception:  
@@ -155,6 +167,7 @@ def main() -> None:
                     traceback.print_exc()
 
     out_dir = results_dir(cfg, "experiments")
+
     for e, r in rows.items():
         if r:
             df = pd.DataFrame(r).sort_values(["flight", "method", "param_value", "seed"])
@@ -162,6 +175,7 @@ def main() -> None:
             print(f"wrote {out_dir / (e + '.csv')} ({len(df)} rows)")
     
     print(f"finished in {(time.time() - tic) / 60:.1f} min")
+
     if failures:
         print(f"FAILED flights: {failures}")
         sys.exit(1)

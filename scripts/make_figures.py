@@ -1,7 +1,7 @@
 """Figures and LaTeX tables for the report, from run_experiments.py / run_flight.py outputs.
 
-Reads ``<results_dir>/experiments/*.csv`` and ``<results_dir>/runs/*/`` and writes to
-``<results_dir>/figures/``:
+Reads '<results_dir>/experiments/*.csv' and '<results_dir>/runs/*/' and writes to
+'<results_dir>/figures/':
 
     table_main.tex        ATE (mean +- std over flights) per method and flight category
     stats_main.csv/.tex   paired Wilcoxon signed-rank tests, reference method vs others
@@ -53,18 +53,23 @@ def main_table(df: pd.DataFrame, out: Path) -> None:
              "Method & " + " & ".join(c.replace("_", r"\_") for c in cats) + r" \\", r"\midrule"]
     print("\nATE position RMSE [cm], mean +- std over flights (n):")
     print(f"  {'method':34s}" + "".join(f"{c:>26s}" for c in cats))
+
     for m in methods:
         cells, txt = [], []
+
         for c in cats:
             sel = df[(df["method"] == m) & ((df["category"] == c) | (c == "all"))]["ate_pos_rmse"].dropna() * 100
+
             if len(sel):
                 cells.append(f"${sel.mean():.1f} \\pm {sel.std(ddof=1) if len(sel) > 1 else 0:.1f}$ ({len(sel)})")
                 txt.append(f"{sel.mean():.1f} +- {sel.std(ddof=1) if len(sel) > 1 else 0:.1f} ({len(sel)})")
             else:
                 cells.append("--")
                 txt.append("-")
+
         lines.append(method_label(m) + " & " + " & ".join(cells) + r" \\")
         print(f"  {method_label(m):34s}" + "".join(f"{t:>26s}" for t in txt))
+
     lines += [r"\bottomrule", r"\end{tabular}"]
     (out / "table_main.tex").write_text("\n".join(lines) + "\n")
 
@@ -72,30 +77,42 @@ def main_table(df: pd.DataFrame, out: Path) -> None:
 def significance(df: pd.DataFrame, reference: str, out: Path) -> None:
     """Paired Wilcoxon signed-rank test of ATE: reference vs every other method, per flight."""
     piv = df.pivot_table(index="flight", columns="method", values="ate_pos_rmse")
+
     if reference not in piv:
         print(f"reference method {reference!r} not in results; skipping significance tests")
+
         return
+
     rows = []
+
     for m in piv.columns:
         if m == reference:
             continue
+
         pair = piv[[reference, m]].dropna()
+
         if len(pair) < 5:
             rows.append({"method": m, "n": len(pair), "median_diff_cm": np.nan, "p_value": np.nan})
             continue
+
         diff = (pair[m] - pair[reference]) * 100
+
         try:
             p = wilcoxon(pair[reference], pair[m]).pvalue
         except ValueError:          # all differences zero
             p = 1.0
+
         rows.append({"method": m, "n": len(pair), "median_diff_cm": float(diff.median()),
                      "reference_better_in": f"{int((diff > 0).sum())}/{len(pair)}", "p_value": float(p)})
+
     st = pd.DataFrame(rows)
     st.to_csv(out / "stats_main.csv", index=False)
     lines = [r"\begin{tabular}{lccc}", r"\toprule",
              f"Method vs.\\ {method_label(reference)} & $n$ & median diff.\\ [cm] & $p$ \\\\", r"\midrule"]
+
     for r in rows:
         lines.append(f"{method_label(r['method'])} & {r['n']} & {r['median_diff_cm']:.1f} & {r['p_value']:.3g} \\\\")
+
     lines += [r"\bottomrule", r"\end{tabular}"]
     (out / "stats_main.tex").write_text("\n".join(lines) + "\n")
     print(f"\npaired Wilcoxon vs {reference} (positive median_diff: reference is better):")
@@ -106,19 +123,25 @@ def pooled_gap(run_dirs: list[Path], cfg: dict, out: Path) -> None:
     """Error vs time since last observation, pooled over all saved runs."""
     edges = np.asarray(cfg["experiments"]["gap_bins"], dtype=float)
     errs, gaps = {}, []
+
     for d in run_dirs:
         if not (d / "diagnostics.npz").exists():
             continue
+
         diag = np.load(d / "diagnostics.npz")
         gt = Trajectory.load(d / "ground_truth.npz")
         gap = time_since_observation(gt.t, diag["num_obs"])
         gaps.append(gap)
+
         for f in d.glob("*.npz"):
             if f.stem in ("ground_truth", "diagnostics") or "oracle" in f.stem:
                 continue
+
             errs.setdefault(f.stem, []).append(position_errors(Trajectory.load(f), gt))
+
     if not gaps:
         return
+
     gap_all = np.concatenate(gaps)
     res = {m: error_by_gap(np.concatenate(e), gap_all, edges) for m, e in errs.items()
            if len(e) == len(gaps)}
@@ -130,14 +153,18 @@ def pooled_gap(run_dirs: list[Path], cfg: dict, out: Path) -> None:
 def flight_figures(name: str, run_root: Path, out: Path) -> None:
     """Top view and error-vs-time figures for one saved run."""
     d = run_root / name
+
     if not d.exists():
         print(f"no saved run for {name} under {run_root}")
+
         return
+
     gt = Trajectory.load(d / "ground_truth.npz")
     trajs = {f.stem: Trajectory.load(f) for f in d.glob("*.npz")
              if f.stem not in ("ground_truth", "diagnostics") and "oracle" not in f.stem}
     diag = np.load(d / "diagnostics.npz")
     plot_error_vs_time(trajs, gt, diag["num_obs"], out / f"flight_{name}_error_vs_time.pdf", name)
+
     for src in ("topview.pdf",):
         if (d / src).exists():
             (out / f"flight_{name}_{src}").write_bytes((d / src).read_bytes())
@@ -155,6 +182,7 @@ def main() -> None:
     out = results_dir(cfg, "figures")
 
     main_csv = exp_dir / "main.csv"
+
     if main_csv.exists():
         df = pd.read_csv(main_csv)
         main_table(df, out)
@@ -164,6 +192,7 @@ def main() -> None:
 
     for exp, label in SWEEP_LABELS.items():
         f = exp_dir / f"{exp}.csv"
+
         if f.exists():
             df = pd.read_csv(f)
             df_cm = df.assign(ate_pos_cm=df["ate_pos_rmse"] * 100)
@@ -173,8 +202,10 @@ def main() -> None:
 
     run_root = results_dir(cfg, "runs")
     pooled_gap(sorted(p for p in run_root.iterdir() if p.is_dir()), cfg, out)
+
     for name in args.flights:
         flight_figures(name, run_root, out)
+
     print(f"figures and tables in {out}")
 
 

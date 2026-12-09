@@ -1,6 +1,6 @@
 """Run all methods on one flight, save trajectories and metrics, and plot the results.
 
-Outputs go to ``<results_dir>/runs/<flight>/``:
+Outputs go to '<results_dir>/runs/<flight>/':
 
     <method>.npz           trajectories (see metrics.Trajectory)
     ground_truth.npz       ground truth at the keyframe times
@@ -41,13 +41,17 @@ def print_table(metrics: dict) -> None:
             ("rpe_pos_rmse_1.0s", "RPE 1s", 100.0, "{:8.1f} cm"), ("coverage", "coverage", 100.0, "{:7.0f} %"),
             ("runtime_ms_mean", "ms/kf", 1.0, "{:7.1f}")]
     print(f"  {'method':28s}" + "".join(f"{h:>14s}" for _, h, _, _ in cols))
+
     for name, m in metrics.items():
         if "ate_pos_rmse" not in m:
             continue
+
         row = ""
+
         for key, _, scale, fmt in cols:
             v = m.get(key)
             row += f"{fmt.format(v * scale):>14s}" if v is not None and v == v else f"{'-':>14s}"
+
         print(f"  {name:28s}{row}")
 
 
@@ -68,15 +72,20 @@ def main() -> None:
     args = ap.parse_args()
 
     cfg = load_config(args.config)
+
     if args.association:
         cfg["association"]["mode"] = args.association
+
     if args.keyframe_hz:
         cfg["keyframe_hz"] = args.keyframe_hz
+
     if args.covariance:
         cfg.setdefault("covariance", {})["online"] = True
+
     if args.t_start is not None or args.t_end is not None:
         cfg["time_window"] = [args.t_start if args.t_start is not None else -1e9,
                               args.t_end if args.t_end is not None else 1e9]
+
     methods = args.methods or cfg["experiments"]["main_methods"]
 
     flight, camera = prepare_flight(args.flight, cfg)
@@ -90,11 +99,13 @@ def main() -> None:
     title = f"{flight.name} ({flight.info.control}, {flight.info.track})"
     shown = {k: v for k, v in run.trajectories.items() if "oracle" not in k}
     plot_topview(shown, run.gt, flight.gates, out / "topview.pdf", title)
+
     if run.vio is not None:
         gap = gap_analysis(run, cfg)
         (out / "gap.json").write_text(json.dumps(gap, indent=2))
         plot_error_vs_time(shown, run.gt, run.vio.num_obs, out / "error_vs_time.pdf", title)
         plot_error_by_gap({k: gap[k] for k in shown}, out / "error_by_gap.pdf", title)
+
     print(f"  results written to {out}")
 
 
